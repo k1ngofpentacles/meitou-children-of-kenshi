@@ -1,0 +1,609 @@
+{
+ "about": "The body sculpt: look bulges on top of the growth rows and bone factors. THE source: bench.py draws and measures with it, and gen_look_cs.py writes src/BodySculptData.g.cs from it. push is in mesh units before 'gain'; a layer's strength follows its curve (Stat = 1 - stature curve, Neu = 1 - neural, PubDown = 1 - pubertal, PubUp = pubertal, Lin = linear to 0 at 12). sex 0 both, 1 boys, 2 girls. pair: written for the left side ({s} = L), mirrored for the right. mod: push x (1 + sum gain x (adult slider - 100) / 15), clamped lo..hi (0.4..1.8). No bulges on the front of the trunk (they made a lump under a hollow chest). BustDown = 1 - the bust's clock. The girls' flank is filled before puberty (waist fill): the child mesh carries the woman's long narrow rib cage over wide hips.",
+ "gain": 4.0,
+ "sculpt": [
+  {
+   "name": "back",
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    0.1,
+    -1.6
+   ],
+   "radius": 1.8,
+   "push": 0.08,
+   "dir": [
+    0,
+    0,
+    -1
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Stomach": 0.5,
+    "Frame": 0.3
+   }
+  },
+  {
+   "name": "hip fill 1",
+   "bone": "Bip01 Pelvis",
+   "offset": [
+    1.2,
+    -0.5,
+    0.3
+   ],
+   "radius": 1.8,
+   "push": 0.08,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "waist side 1",
+   "bone": "Bip01 Spine1",
+   "offset": [
+    1.5,
+    0,
+    0
+   ],
+   "radius": 1.4,
+   "push": -0.1,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   },
+   "sex": 1
+  },
+  {
+   "name": "hip fill -1",
+   "bone": "Bip01 Pelvis",
+   "offset": [
+    -1.2,
+    -0.5,
+    0.3
+   ],
+   "radius": 1.8,
+   "push": 0.08,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "waist side -1",
+   "bone": "Bip01 Spine1",
+   "offset": [
+    -1.5,
+    0,
+    0
+   ],
+   "radius": 1.4,
+   "push": -0.1,
+   "dir": [
+    -1,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   },
+   "sex": 1
+  },
+  {
+   "name": "hip round",
+   "pair": true,
+   "bone": "Bip01 {s} Thigh",
+   "offset": [
+    0.5,
+    0.5,
+    0
+   ],
+   "radius": 1.6,
+   "push": -0.1,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "shoulder slope",
+   "pair": true,
+   "bone": "Bip01 {s} Clavicle",
+   "offset": [
+    1.4,
+    0.5,
+    0
+   ],
+   "radius": 1.2,
+   "push": -0.12,
+   "dir": [
+    0,
+    1,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Shoulders": 0.5
+   }
+  },
+  {
+   "name": "upper arm soft",
+   "pair": true,
+   "bone": "Bip01 {s} UpperArm",
+   "offset": [
+    0.05,
+    -1.2,
+    0
+   ],
+   "radius": 1.1,
+   "push": 0.08,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Arm bulk": 0.5,
+    "Frame": 0.2
+   }
+  },
+  {
+   "name": "thigh soft",
+   "pair": true,
+   "bone": "Bip01 {s} Thigh",
+   "offset": [
+    0,
+    -2.0,
+    0
+   ],
+   "radius": 2.0,
+   "push": 0.12,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Legs bulk": 0.5,
+    "Arm bulk": 0.2,
+    "Frame": 0.2
+   }
+  },
+  {
+   "name": "calf soft",
+   "pair": true,
+   "bone": "Bip01 {s} Calf",
+   "offset": [
+    0,
+    -1.8,
+    0
+   ],
+   "radius": 1.8,
+   "push": 0.06,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Legs bulk": 0.5,
+    "Arm bulk": 0.2,
+    "Frame": 0.2
+   }
+  },
+  {
+   "name": "shoulder broad",
+   "pair": true,
+   "sex": 1,
+   "bone": "Bip01 {s} Clavicle",
+   "offset": [
+    1.2,
+    0.3,
+    0
+   ],
+   "radius": 1.4,
+   "push": 0.14,
+   "dir": [
+    1,
+    0.3,
+    0
+   ],
+   "curve": "PubUp",
+   "mod": {
+    "Shoulders": 0.5
+   }
+  },
+  {
+   "name": "hip broad",
+   "pair": true,
+   "sex": 2,
+   "bone": "Bip01 {s} Thigh",
+   "offset": [
+    0.8,
+    0.6,
+    0
+   ],
+   "radius": 1.8,
+   "push": 0.14,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "PubUp",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "waist fill 1",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0.9,
+    1.1,
+    0
+   ],
+   "radius": 1.5,
+   "stretch": [
+    1,
+    1.8,
+    1
+   ],
+   "push": 0.14,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "BustDown",
+   "mod": {
+    "Waist": 0.5
+   }
+  },
+  {
+   "name": "waist fill -1",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    -0.9,
+    1.1,
+    0
+   ],
+   "radius": 1.5,
+   "stretch": [
+    1,
+    1.8,
+    1
+   ],
+   "push": 0.14,
+   "dir": [
+    -1,
+    0,
+    0
+   ],
+   "curve": "BustDown",
+   "mod": {
+    "Waist": 0.5
+   }
+  },
+  {
+   "name": "deltoid flat",
+   "pair": true,
+   "bone": "Bip01 {s} UpperArm",
+   "offset": [
+    0.15,
+    -0.4,
+    0
+   ],
+   "radius": 1.4,
+   "push": -0.16,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Shoulders": 0.5
+   }
+  },
+  {
+   "name": "trap flat",
+   "pair": true,
+   "bone": "Bip01 {s} Clavicle",
+   "offset": [
+    0.8,
+    0.6,
+    -0.1
+   ],
+   "radius": 1.1,
+   "push": -0.2,
+   "dir": [
+    0,
+    1,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Shoulders": 0.5
+   }
+  },
+  {
+   "name": "shoulder tip",
+   "pair": true,
+   "bone": "Bip01 {s} UpperArm",
+   "offset": [
+    0,
+    -0.1,
+    0
+   ],
+   "radius": 1.2,
+   "push": -0.14,
+   "dir": [
+    0.5,
+    1,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Shoulders": 0.5
+   }
+  },
+  {
+   "name": "knee above",
+   "pair": true,
+   "bone": "Bip01 {s} Calf",
+   "offset": [
+    0,
+    1.0,
+    0
+   ],
+   "radius": 1.1,
+   "stretch": [
+    1,
+    1.5,
+    1
+   ],
+   "push": 0.14,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Legs bulk": 0.5
+   }
+  },
+  {
+   "name": "shin fill",
+   "pair": true,
+   "bone": "Bip01 {s} Calf",
+   "offset": [
+    0,
+    -2.8,
+    0
+   ],
+   "radius": 1.2,
+   "stretch": [
+    1,
+    1.7,
+    1
+   ],
+   "push": 0.12,
+   "dir": [
+    0,
+    0,
+    0
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Legs bulk": 0.5
+   }
+  },
+  {
+   "name": "rear 1",
+   "bone": "Bip01 Pelvis",
+   "offset": [
+    0.75,
+    -0.6,
+    -0.5
+   ],
+   "radius": 1.5,
+   "push": -0.16,
+   "dir": [
+    0,
+    0,
+    -1
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "rear -1",
+   "bone": "Bip01 Pelvis",
+   "offset": [
+    -0.75,
+    -0.6,
+    -0.5
+   ],
+   "radius": 1.5,
+   "push": -0.16,
+   "dir": [
+    0,
+    0,
+    -1
+   ],
+   "curve": "Stat",
+   "mod": {
+    "Hips": 0.5,
+    "Legs bulk": 0.2
+   }
+  },
+  {
+   "name": "p bump",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    -0.2,
+    0.6
+   ],
+   "radius": 2.7,
+   "push": 0.29,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   },
+   "stretch": [
+    1,
+    1.15,
+    1
+   ]
+  },
+  {
+   "name": "p bump 2",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    -0.45,
+    0.9
+   ],
+   "radius": 2.3,
+   "push": 0.2,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   }
+  },
+  {
+   "name": "p low",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    -1.0,
+    0.7
+   ],
+   "radius": 2.1,
+   "push": 0.2,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   }
+  },
+  {
+   "name": "p high",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    0.7,
+    0.7
+   ],
+   "radius": 1.9,
+   "push": 0.12,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   }
+  },
+  {
+   "name": "p side 1",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    1.1,
+    -0.2,
+    0.3
+   ],
+   "radius": 1.6,
+   "push": 0.07,
+   "dir": [
+    1,
+    0,
+    0.3
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   }
+  },
+  {
+   "name": "p side -1",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    -1.1,
+    -0.2,
+    0.3
+   ],
+   "radius": 1.6,
+   "push": 0.07,
+   "dir": [
+    -1,
+    0,
+    0.3
+   ],
+   "curve": "One",
+   "drive": {
+    "preg": 1
+   }
+  }
+ ]
+}

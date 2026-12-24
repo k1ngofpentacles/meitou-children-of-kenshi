@@ -1,0 +1,31 @@
+<Project>
+
+  <!-- Shared by every mod under mods/. A code mod (ref/MeitouClient/docs/modding.md) compiles against the game's own assemblies; the game
+       supplies them at run time, so they are references only, never copied. tools/mt sets MEITOU_GAME_DIR from workspace.toml. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <WorkspaceRoot>$(MSBuildThisFileDirectory)../</WorkspaceRoot>
+    <SharedDir>$(WorkspaceRoot)shared/</SharedDir>
+    <MeitouGameDir Condition="'$(MeitouGameDir)' == ''">$(MEITOU_GAME_DIR)</MeitouGameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MeitouAssembly Include="MeitouClient;Meitou.Core;Meitou.Data;Meitou.Simulation;Meitou.Lua;0Harmony;BepuPhysics;BepuUtilities;MoonSharp.Interpreter" />
+    <Reference Include="@(MeitouAssembly)">
+      <HintPath>$(MeitouGameDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="CheckMeitouAssemblies" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(MeitouGameDir)/MeitouClient.dll')"
+           Text="Meitou game assemblies not found in '$(MeitouGameDir)'. Build with tools/mt (it sets MEITOU_GAME_DIR from workspace.toml)." />
+  </Target>
+
+</Project>
