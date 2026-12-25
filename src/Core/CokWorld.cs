@@ -163,6 +163,7 @@ public sealed class CokWorld
         Settings = host.Settings.Current;
         _settingsHash = Settings.StableHash();
         Dice = new Dice(worldSeed, host.Purpose, host.Dice, host.Log);
+        PreviewDice = new Dice(worldSeed, host.Purpose, new DiceHost(), host.Log);
 
         // cok-trace dice: the dice do not know a character's name, the family tree does.
         Dice.Trace = (lasting, kind, index, n, value) =>
@@ -248,6 +249,9 @@ public sealed class CokWorld
     public Clock Clock { get; } = new();
 
     public Dice Dice { get; }
+
+    /// <summary>For what is only shown and drawn from outside the serial step (<c>Growth.Previewed</c>): no list, no trace, no load number.</summary>
+    internal Dice PreviewDice { get; }
 
     /// <summary>Every setting and list as the rules of this step see them (design/00-core.md, "The world object"): a reference to
     /// an immutable snapshot, taken at <c>Ready</c> and in step 1, so no rule sees half of a change. Until <c>Ready</c> it is the

@@ -42,7 +42,8 @@ internal sealed partial class LookQueue
     // Choice: "logged once per character and reason" (point 6) is taken by its words: once in a world, also when a look of that
     // reason has succeeded in between. cok-look-stats counts every failure.
     private readonly HashSet<(LookKey Who, LookReason Reason)> _failLogged = [];
-    private readonly Dictionary<string, double?> _breastMinimum = new(StringComparer.Ordinal);
+    // Asked by the character screen's thread too (EditorLook).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, double?> _breastMinimum = new(StringComparer.Ordinal);
     private readonly List<long> _order = [];
     // The children this world has met loaded and not yet drawn, in memory only: after a load each is met anew.
     private readonly HashSet<long> _met = [];

@@ -92,6 +92,8 @@ public sealed class Mod : IMod
         ChestBake.Install(context.Harmony, context.Log);
         // Before the first world is made: its people are rolled then.
         ChildHair.Install(context.Harmony, context.Log);
+        // The character screen's figures (answer 223): two hooks on the engine's previews.
+        EditorLook.Install(context.Harmony, context.Log);
         // The postfix on the engine's Christmas wardrobe: no beard on a child unless the player ticks it (answer 211).
         host.Christmas.Install(context.Harmony);
         LookLayers.Register(context);

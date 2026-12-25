@@ -47,6 +47,15 @@ internal static class ChildLook
         if (female) yield return GrowthCurve.BreastKey;
     }
 
+    /// <summary>Every slider <see cref="Compute"/> can write for a child of this race: the model's, and the plain ones of the race's lists.</summary>
+    internal static IEnumerable<string> WrittenNames(bool female, RaceEntry entry)
+    {
+        string prefix = BoneNamed(entry) ? BonePrefix : "";
+        return ModelNames(female, prefix.Length > 0).Concat(PlainFace.Select(name => prefix + name))
+            .Concat(entry.Growth.Sliders.Where(s => Applies(s.Sex, female)).Select(static s => s.Name))
+            .Concat((entry.Preset ?? []).Where(s => Applies(s.Sex, female)).Select(static s => s.Name)).Distinct(StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Face sliders the model has no curve for. On a boy with <see cref="NeutralFace"/> they are drawn at 0, not at the child's own value.
     /// </summary>

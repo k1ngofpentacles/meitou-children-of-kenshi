@@ -68,6 +68,20 @@ internal sealed class MadeFiles
         }
     }
 
+    /// <summary>Whether a file this record waits for is not finished yet. It takes nothing off the list: for the character screen, whose
+    /// figures are no character's.</summary>
+    internal bool Waits(FcsRecord record)
+    {
+        lock (_waiting)
+        {
+            foreach (Waiter w in _waiting)
+                if (w.Record.TryGetTarget(out FcsRecord? r) && ReferenceEquals(r, record))
+                    return w.Files.Any(file => !_files.TryGetValue(file, out State state) || state == State.Asked);
+        }
+
+        return false;
+    }
+
     /// <summary>The file is whole and in place: its name may be given to the engine.</summary>
     internal bool IsMade(string path) => _files.TryGetValue(path, out State state) && state == State.Made;
 

@@ -10,7 +10,7 @@ panel.
 
 1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.47.1 or later. The mod does nothing in Kenshi without Meitou.
 2. Make a copy of your save.
-3. Download `MeitouChildrenOfKenshi-0.1.0.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
+3. Download `MeitouChildrenOfKenshi-0.1.1.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists.
 4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines.
 5. In a new game, save once and load that save before you play on. Meitou 0.47.1 otherwise loses the progress of the Natsuko quest.
@@ -44,6 +44,7 @@ Comments in the code cite design notes (`design/...`, `spec/...`, "answer 100") 
 - **Lawh**: [Children](https://steamcommunity.com/sharedfiles/filedetails/?id=1688594162)
 - **DaMagicMan**: [Children Overhaul](https://steamcommunity.com/sharedfiles/filedetails/?id=3253031763)
 - **OMOCHI**: [Patchwork Armour](https://steamcommunity.com/sharedfiles/filedetails/?id=1331619007)
+- **FЁdor**: [Fixed female mesh](https://steamcommunity.com/sharedfiles/filedetails/?id=3170886213), whose corrected joints the human girls' mesh has
 
 ## Licence
 

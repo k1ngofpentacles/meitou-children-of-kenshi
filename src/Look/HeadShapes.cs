@@ -21,22 +21,22 @@ internal static class HeadShapes
 
     /// <summary>
     /// The face recipe F (the patch's PORT.md answer 40; its pictures research/pictures-model/facevar-*.png, the boy's cheek reworked in
-    /// facevar-boy-3-rework.png), at age 3: braincase (rounder, fuller back of the skull), forehead, two cheeks, and for girls a chin
+    /// facevar-boy-3-rework.png), at age 3: braincase (rounder, fuller back of the skull), forehead, two cheeks and a chin
     /// pull (a negative push draws the chin in and up). Pushes differ by sex because the boy's face took less before the cheek made a
-    /// crease. These are looked-at values, not data.
+    /// crease. These are looked-at values, not data; the boy's are decision V129's (research/decisions-sitting-looks-2026-12-24.md).
     /// </summary>
-    private static readonly (float Cheek, float CheekRadius, float Forehead, float Braincase, float Chin) RecipeBoy = (0.14f, 1.0f, 0.15f, 0.25f, 0f);
+    private static readonly (float Cheek, float CheekRadius, float Forehead, float Braincase, float Chin) RecipeBoy = (0.18f, 1.0f, 0.15f, 0.25f, -0.10f);
     private static readonly (float Cheek, float CheekRadius, float Forehead, float Braincase, float Chin) RecipeGirl = (0.30f, 0.8f, 0.22f, 0.35f, -0.15f);
 
     /// <summary>
-    /// The layer's bulges at model age <paramref name="q"/>: 7 for a boy, 5 for a girl. The layer's strength is the skull's
-    /// (<see cref="Strength"/>); the cheeks fade on their own line (<see cref="CheekStrength"/>, linear to 0 at 12), so their push
-    /// carries the ratio of the two (<see cref="CheekTenths"/>).
+    /// The layer's bulges at model age <paramref name="q"/>: 8 for a boy, 5 for a girl. A girl's strength is the skull's
+    /// (<see cref="Strength"/>) and her cheeks fade on their own line (<see cref="CheekStrength"/>, linear to 0 at 12), so their push
+    /// carries the ratio of the two (<see cref="CheekTenths"/>). A boy's cheeks go with the rest of his face.
     /// </summary>
     internal static IReadOnlyList<LookBulge> For(bool female, double q)
     {
         var r = female ? RecipeGirl : RecipeBoy;
-        float cheek = r.Cheek * (CheekTenths(female, q) / 10f);
+        float cheek = female ? r.Cheek * (CheekTenths(female, q) / 10f) : r.Cheek;
         var list = new List<LookBulge>
         {
             new(HeadBone, new Vector3(0.55f, 0.4f, 0.55f), r.CheekRadius, cheek) { Direction = new Vector3(0.5f, -0.2f, 1) },
@@ -48,9 +48,9 @@ internal static class HeadShapes
         {
             // The boy's brow ridge and nose bridge pressed back (the patch's PORT.md answer 41; looked at in the game, its scenario face2
             // variant F): the adult male's ridge sets the eyes deep, which no child has.
-            list.Add(new LookBulge(HeadBone, new Vector3(0.33f, 1.12f, 0.8f), 0.5f, -0.07f) { Direction = new Vector3(0, 0, 1) });
-            list.Add(new LookBulge(HeadBone, new Vector3(-0.33f, 1.12f, 0.8f), 0.5f, -0.07f) { Direction = new Vector3(0, 0, 1) });
-            list.Add(new LookBulge(HeadBone, new Vector3(0, 0.95f, 0.9f), 0.4f, -0.05f) { Direction = new Vector3(0, 0, 1) });
+            list.Add(new LookBulge(HeadBone, new Vector3(0.33f, 1.12f, 0.8f), 0.5f, -0.11f) { Direction = new Vector3(0, 0, 1) });
+            list.Add(new LookBulge(HeadBone, new Vector3(-0.33f, 1.12f, 0.8f), 0.5f, -0.11f) { Direction = new Vector3(0, 0, 1) });
+            list.Add(new LookBulge(HeadBone, new Vector3(0, 0.95f, 0.9f), 0.4f, -0.07f) { Direction = new Vector3(0, 0, 1) });
         }
 
         if (r.Chin != 0) list.Add(new LookBulge(HeadBone, new Vector3(0, -0.15f, 0.8f), 0.6f, r.Chin) { Direction = new Vector3(0, -0.4f, 1) });
@@ -58,11 +58,12 @@ internal static class HeadShapes
     }
 
     /// <summary>
-    /// The layer's strength: 1 at age 3, 0 at 18, <c>1 - Neural(q)</c>. NOT FROM DATA beyond the 8% at age 3 (the patch's
+    /// The layer's strength: 1 at age 3, 0 at 18. A boy's: a quarter height, three quarters puberty (decision V129: his face stays a child's until
+    /// about 12), the clock of his face sliders too. A girl's: <c>1 - Neural(q)</c>, NOT FROM DATA beyond the 8% at age 3 (the patch's
     /// research/model.md records no other age): the neural curve is the head's own growth curve in the fit, so the shortfall is taken to
     /// fade at its pace.
     /// </summary>
-    internal static double Strength(bool female, double q) => 1 - GrowthCurve.Neural(female, q);
+    internal static double Strength(bool female, double q) => female ? 1 - GrowthCurve.Neural(female, q) : 1 - (0.25 * GrowthCurve.Stature(false, q) + 0.75 * GrowthCurve.Pubertal(false, q));
 
     /// <summary>The cheeks' strength: 1 at age 3, linear to 0 at 12 (the instruction of the face pass; not from data).</summary>
     internal static double CheekStrength(double q) => Math.Clamp((12 - q) / 9, 0, 1);

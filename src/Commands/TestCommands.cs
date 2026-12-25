@@ -13,7 +13,7 @@ internal static class TestCommands
 {
     /// <summary>The guarded internals a test can treat as missing (design/tests.md 3.8; _consistency.md 11.1 item 9, which drops
     /// <c>record</c> and <c>lua</c>).</summary>
-    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "maps", "skin", "christmas", "rejoin"];
+    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "maps", "editor", "skin", "christmas", "rejoin"];
 
     private static readonly string[] TraceAreas = ["growth", "dice", "import", "npc"];
 
@@ -152,6 +152,7 @@ internal static class TestCommands
                 if (name == BoneFactors.HookName) BoneFactors.TreatAsMissing();
                 if (name == ChestBake.HookName) ChestBake.TreatAsMissing();
                 if (name == SkinMaps.HookName) SkinMaps.TreatAsMissing();
+                if (name == EditorLook.HookName) EditorLook.TreatAsMissing();
                 if (name == ChildVoice.HookName) call.Host.Voice.TreatAsMissing();
                 if (name == FaceSkin.HookName) FaceSkin.TreatAsMissing();
                 if (name == ChristmasDress.HookName) call.Host.Christmas.TreatAsMissing();

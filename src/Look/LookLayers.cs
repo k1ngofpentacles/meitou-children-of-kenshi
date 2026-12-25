@@ -101,6 +101,25 @@ internal static class LookLayers
         }
     }
 
+    /// <summary>
+    /// The bulges a look gets from these states as the engine would add them (<c>CharacterBulges.Combined</c>): behind its own, each push times
+    /// its layer's strength in steps. Null when no layer pushes anything. For the character screen, whose figure has no layers of its own.
+    /// </summary>
+    internal static List<LookBulge>? Pushes(IReadOnlyList<LookBulge> own, IReadOnlyList<LayerState> layers)
+    {
+        List<LookBulge>? all = null;
+        foreach (LayerState layer in layers)
+        {
+            float strength = MathF.Round(layer.Strength * Steps) / Steps;
+            if (!layer.Draws || strength == 0) continue;
+
+            foreach (LookBulge bulge in layer.Bulges)
+                if (bulge.Push != 0) (all ??= [.. own]).Add(bulge with { Push = bulge.Push * strength });
+        }
+
+        return all;
+    }
+
     /// <summary>Takes every child layer off a character: at the hand-over, and when a child stops being tracked. The pregnancy's stays.</summary>
     internal static void ClearChild(CharacterCold cold)
     {

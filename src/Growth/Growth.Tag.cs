@@ -232,7 +232,7 @@ public sealed partial class Growth(CokWorld world)
         {
             child = Make(engine.Lasting(id), body);
             // Drawn already as a child of the world: it grows towards the same adult and keeps its freckles (answer 217).
-            StrangerMarks.Give(body.Look, child);
+            if (!StrangerMarks.Give(body.Look, child)) TakePreviewed(id, child);
         }
 
         foreach ((string name, float value) in rule) child.Rule.TryAdd(name, value);
@@ -373,7 +373,8 @@ public sealed partial class Growth(CokWorld world)
     /// the arguments of this roll: its own id, and an index that no earlier roll of it had.
     /// </summary>
     /// <param name="seed">The pregnancy's number at a birth; null otherwise, and the draw is made with the number of the load.</param>
-    private void RollTargets(Child child, GrowthEntry entry, ulong? seed)
+    /// <param name="dice">Other dice than the world's, for a child that is only shown (<see cref="Previewed"/>).</param>
+    private void RollTargets(Child child, GrowthEntry entry, ulong? seed, Dice? dice = null)
     {
         if (child.RollKind is null)
         {
@@ -405,15 +406,15 @@ public sealed partial class Growth(CokWorld world)
             {
                 // Two draws, in this order.
                 int h = Dice.NameHash(rollKey);
-                double first = world.Dice.Next(key, kind, 2 * h);
-                double second = world.Dice.Next(key, kind, 2 * h + 1);
+                double first = (dice ?? world.Dice).Next(key, kind, 2 * h);
+                double second = (dice ?? world.Dice).Next(key, kind, 2 * h + 1);
                 rolled[rollKey] = roll = GrowthMath.Roll(first, second);
             }
 
             child.Target[slider.Name] = (float)GrowthMath.Target(centre, range.Value, hasGoal, roll);
         }
 
-        world.Touch();
+        if (dice is null) world.Touch();
     }
 
     /// <summary>The sex of a slider as its roll key writes it (3.4, step 4).</summary>

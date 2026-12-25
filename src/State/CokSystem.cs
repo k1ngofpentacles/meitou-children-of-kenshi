@@ -110,6 +110,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         Bind(world);
         _newGame = world.Start.Kind == WorldStartKind.NewGame && !fromSave;
         Cok.Ready(world.Start.Kind, fromSave, world.GameHours, _inWorld, _deadBody);
+        EditorLook.World = Cok;
     }
 
     // ---- ITickSystem ----

@@ -16,7 +16,7 @@ internal static class BodySculpt
         string Curve, (string Key, float Gain)[] Mod, float Lo, float Hi);
 
     /// <summary>Age curve ids: Stat = 1 - stature curve, Neu = 1 - neural, PubDown = 1 - pubertal, PubUp = pubertal with its fade, Lin =
-    /// linear to 0 at 12, BustDown = 1 - the bust's clock. Neu, PubDown and Lin have no items today and so no layer; their formulas are
+    /// linear to 0 at 12, BustDown = 1 - the bust's clock. Neu and Lin have no items today and so no layer; their formulas are
     /// kept for later tables.</summary>
     internal static readonly string[] Curves = ["Stat", "Neu", "PubDown", "PubUp", "Lin", "BustDown"];
 

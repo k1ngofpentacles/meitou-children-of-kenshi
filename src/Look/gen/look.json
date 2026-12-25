@@ -336,7 +336,30 @@
    "curve": "Stat",
    "mod": {
     "Shoulders": 0.5
-   }
+   },
+   "sex": 2
+  },
+  {
+   "name": "deltoid flat boy",
+   "pair": true,
+   "bone": "Bip01 {s} UpperArm",
+   "offset": [
+    0.15,
+    -0.4,
+    0
+   ],
+   "radius": 1.4,
+   "push": -0.16,
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "curve": "PubDown",
+   "mod": {
+    "Shoulders": 0.5
+   },
+   "sex": 1
   },
   {
    "name": "trap flat",
@@ -357,7 +380,30 @@
    "curve": "Stat",
    "mod": {
     "Shoulders": 0.5
-   }
+   },
+   "sex": 2
+  },
+  {
+   "name": "trap flat boy",
+   "pair": true,
+   "bone": "Bip01 {s} Clavicle",
+   "offset": [
+    0.8,
+    0.6,
+    -0.1
+   ],
+   "radius": 1.1,
+   "push": -0.2,
+   "dir": [
+    0,
+    1,
+    0
+   ],
+   "curve": "PubDown",
+   "mod": {
+    "Shoulders": 0.5
+   },
+   "sex": 1
   },
   {
    "name": "shoulder tip",
@@ -378,7 +424,30 @@
    "curve": "Stat",
    "mod": {
     "Shoulders": 0.5
-   }
+   },
+   "sex": 2
+  },
+  {
+   "name": "shoulder tip boy",
+   "pair": true,
+   "bone": "Bip01 {s} UpperArm",
+   "offset": [
+    0,
+    -0.1,
+    0
+   ],
+   "radius": 1.2,
+   "push": -0.14,
+   "dir": [
+    0.5,
+    1,
+    0
+   ],
+   "curve": "PubDown",
+   "mod": {
+    "Shoulders": 0.5
+   },
+   "sex": 1
   },
   {
    "name": "knee above",
