@@ -81,7 +81,8 @@ internal static class QuestEffects
 /// of a save the engine's own <c>Rejoin</c>. Part of step 3b, also while the mod is suspended. An entry holds no stage: each step
 /// looks at what the character is now and does the next thing. One object for each world; the engine's world is given by
 /// <c>CokSystem</c>. Everything of the engine is written through its own setters and calls (V32 of
-/// research/decisions-meitou-0.45.0-2026-12-22.md).
+/// research/decisions-meitou-0.45.0-2026-12-22.md). A member who carries its own baby takes it along, and the two get a squad of their own
+/// (V141, V149; V205, point 1; design/childhood.md 4.12 e10).
 /// </summary>
 internal sealed class HandOverStep(CokWorld cok)
 {
@@ -112,12 +113,18 @@ internal sealed class HandOverStep(CokWorld cok)
     /// <summary>20 seconds of play, in days: so long a conversation is let finish.</summary>
     private const double LinesHeard = 0.0077;
 
-    private const double GiveUpAfter = 1;
-
     private const int DismissEvery = 30, LookAfter = 60;
 
     private World? _world;
     private PopulationData? _data;
+
+    // Who has been waited for aloud, since the game was started or loaded. Not saved: it steers a message and a log line only, and after a
+    // load the reminder comes once more.
+    private readonly HashSet<long> _told = [];
+
+    // Whose dismissal was sent in the last step and is applied before the next one. Neither saved nor hashed: a save loses the deferred command
+    // too, and the hash has the tick of it.
+    private readonly HashSet<long> _sent = [];
 
     // Recruiters that came into the world, until the look for those handed over (4.5). It only writes a line and steers no rule, so
     // it is neither saved nor hashed.
@@ -226,9 +233,14 @@ internal sealed class HandOverStep(CokWorld cok)
 
     // ---- the step ----
 
+    /// <summary>Whether this member's dismissal is sent and not applied yet: it is the player's for the rest of this tick, and in the frames of a
+    /// pause.</summary>
+    internal bool OnItsWay(long who) => _sent.Contains(who);
+
     /// <summary>Once in each serial step.</summary>
     internal void Run()
     {
+        _sent.Clear();
         if (_world is { } asking && cok.Quest.AskedOf != 0) cok.Guard("the notice about a leader", () => LeaderHint(asking));
         if (_world is not { } world || (cok.Quest.Pending.Count == 0 && _arrived.Count == 0) || world.SystemOf<PopulationSystem>() is not { } population) return;
 
@@ -302,9 +314,10 @@ internal sealed class HandOverStep(CokWorld cok)
         }
 
         // 3: its lines are heard to the end. 4: held by someone or something, an NPC in the middle of the transfer too.
-        string? wait = cold.IsPlayer && age < LinesHeard && world.SystemOf<DialogueSystem>()?.IsInConversation(id) == true ? "in a conversation"
-            : !cold.CarriedBy.IsNone ? "carried"
-            : cold.InSomething != HeldState.None ? "in a bed or a cage"
+        (string Log, string? Notice)? wait = cold.IsPlayer && age < LinesHeard && world.SystemOf<DialogueSystem>()?.IsInConversation(id) == true ? ("in a conversation", null)
+            : !cold.CarriedBy.IsNone ? ("carried", Notices.WaitsCarried)
+            : cold.InSomething == HeldState.Bed ? ("in a bed", Notices.WaitsInBed)
+            : cold.InSomething != HeldState.None ? ("locked up", Notices.WaitsLockedUp)
             : null;
 
         if (wait is null && !cold.IsPlayer)
@@ -313,41 +326,56 @@ internal sealed class HandOverStep(CokWorld cok)
             return;
         }
 
-        if (wait is null && SquadManagement.FactionHeads(world) <= 1)
+        if (wait is null && !cok.Carry.OthersStay(id, cold.Faction, out _))
         {
-            // 5
+            // 5. The mod's own count: the game takes an infant for somebody, and it is nobody who could be left alone (V141, point 3).
             Remove(asked);
             cok.Notice(NoticeKind.Story, Notices.Stays, cold.Name);
             QuestLog.Refused(cok, asked.RecordId, "last character");
             return;
         }
 
-        // 6. Choice: the steps between two dismissals count as waiting, so that a dismissal the engine never carries out is given up
-        // after a day like any other wait; the design's row 6 has no word for it.
-        wait ??= Dismiss(world, asked, id, cold) ? null : "the dismissal was not carried out";
-        if (wait is null || !cold.IsPlayer || age <= GiveUpAfter) return;
+        // 6
+        if (wait is null)
+        {
+            Dismiss(world, asked, id, cold);
+            return;
+        }
 
-        Remove(asked);
-        QuestLog.GivenUp(cok, asked.RecordId, wait);
+        // Answer 244 ("Tell me, keep waiting"): it waits without end, and says once who it is and what holds them. Until then a day ended it.
+        // Choice: not before the lines' 20 seconds are over, so that somebody who is put down or gets up at once goes without a message. One
+        // who is no longer the player's waits without a word.
+        if (!cold.IsPlayer || age < LinesHeard || !_told.Add(asked.Who)) return;
+
+        QuestLog.Waits(cok, asked.RecordId, wait.Value.Log);
+        if (wait.Value.Notice is { } text) cok.Notice(NoticeKind.Story, text, cold.Name);
     }
 
-    /// <summary>Row 6. False: a dismissal was sent a moment ago and is not sent again yet.</summary>
-    private static bool Dismiss(World world, HandOver asked, CharacterId id, CharacterCold cold)
+    /// <summary>Row 6. Nothing but the unlocking when a dismissal was sent a moment ago.</summary>
+    private void Dismiss(World world, HandOver asked, CharacterId id, CharacterCold cold)
     {
         // Defect refuses a slave; the call breaks the shackles' lock too.
         if (cold.SlaveState != 0 || LockSystem.WornShackles(cold) is not null) FixtureRegistry.FreeSlave(world, id.Slot, cold);
-        if (asked.LastCommandTick >= 0 && world.Tick - asked.LastCommandTick < DismissEvery) return false;
+        if (asked.LastCommandTick >= 0 && world.Tick - asked.LastCommandTick < DismissEvery) return;
+
+        // The order taker, which sees to the infant of somebody the player dismisses, never sees a deferred command. An infant that goes along
+        // leaves first; any other lies at the member's feet from here on.
+        CharacterId infant = cok.Carry.PartFrom(id.Slot, cold);
+        if (!infant.IsNone) world.Defer(new DismissCommand(infant) { Tick = world.Tick + 1 });
 
         // Applied in the inputs of the next tick; step 3b of that same tick goes on with Join.
         world.Defer(new DismissCommand(id) { Tick = world.Tick + 1 });
         asked.LastCommandTick = world.Tick;
-        return true;
+        _sent.Add(asked.Who);
     }
 
     /// <summary>Rows 7 to 9, for one who is an NPC already.</summary>
     private void Join(World world, PopulationSystem population, HandOver asked, CharacterId id, CharacterCold cold, int faction)
     {
-        Squad? recruiters = RecruiterSquad(world, asked, faction);
+        // A member who carries its own infant away gets a squad of its own, never the recruiter's: there the child would lose the line by which it
+        // is asked back, and Rejoin would have to move an infant (V205, point 1).
+        CharacterId infant = cok.Carry.OwnOutside(cold);
+        Squad? recruiters = infant.IsNone ? RecruiterSquad(world, asked, faction) : null;
         if (cold.Faction != faction)
         {
             // 7. The recruiter's squad; where that is refused (it came out of a save) the squad beside it, which there is only when
@@ -361,6 +389,8 @@ internal sealed class HandOverStep(CokWorld cok)
 
             ClearAway(world, left);
         }
+
+        if (!infant.IsNone) Follow(world, population, infant, faction, cold.SquadId);
 
         if (recruiters is not null && cold.SquadId != recruiters.Id)
         {
@@ -393,6 +423,32 @@ internal sealed class HandOverStep(CokWorld cok)
         cok.Events.RaiseHandedOver(asked.Who, asked.FactionId);
     }
 
+    /// <summary>
+    /// The infant follows its parent into the squad the parent got, by its own <c>Defect</c>, still on its arm.
+    /// Choice: one that is a slave is freed first, as the member is in row 7; else the game refuses it. And where the game refuses that squad, one of
+    /// its own in the same faction, so that the two are not of two factions; no text names either case.
+    /// </summary>
+    /// <param name="squad">-1: a squad of its own at once. A child that is born to a mother out there follows her in the same way
+    /// (design/conception.md 3.13).</param>
+    internal static void Follow(World world, PopulationSystem population, CharacterId infant, int faction, int squad)
+    {
+        if (world.Characters.Cold(infant.Slot) is not { } cold || cold.Faction == faction) return;
+
+        if (cold.SlaveState != 0) FixtureRegistry.FreeSlave(world, infant.Slot, cold);
+        int left = cold.SquadId;
+        if (population.Defect(world, infant, faction, squad) || population.Defect(world, infant, faction)) ClearAway(world, left);
+    }
+
+    /// <summary>Row 8 for a child born out there: into its mother's squad, which is of its own faction already, also when that came out of a save.
+    /// Without <c>Rejoin</c> it keeps the squad it has.</summary>
+    internal static void IntoSquad(World world, PopulationSystem population, CharacterId id, CharacterCold cold, Squad squad)
+    {
+        if (_rejoin is null || world.Squads.Find(cold.SquadId) is not { } own) return;
+
+        _rejoin(population, world, own, squad, id, cold);
+        ClearAway(world, own.Id);
+    }
+
     /// <summary>The recruiter's squad; when the recruiter does not live any more, the one that a family member handed over before is in.
     /// Choice: the second way also when the recruiter is unknown or out of the world; the design says "if the recruiter has
     /// died".</summary>
@@ -405,16 +461,19 @@ internal sealed class HandOverStep(CokWorld cok)
     }
 
     /// <summary>The squad of this faction that an earlier member of the family is in: the recruiter's, or without <c>Rejoin</c> the one
-    /// beside it.</summary>
+    /// beside it. Never that of a member who has gone with its child: it is the family's own.</summary>
     private Squad? HandedOverTo(World world, int faction, bool inRecruiterSquad)
     {
         foreach (HandOverDone done in cok.Quest.Done)
         {
-            if (done.InRecruiterSquad == inRecruiterSquad && SquadOf(world, done.Who, faction) is { } squad) return squad;
+            if (done.InRecruiterSquad == inRecruiterSquad && SquadOf(world, done.Who, faction) is { } squad && (inRecruiterSquad || !HoldsChildOf(world, squad, done.Who))) return squad;
         }
 
         return null;
     }
+
+    private bool HoldsChildOf(World world, Squad squad, long parent) =>
+        cok.People.ChildrenOf(PersonId.Of(parent)).Any(child => child.Id.Lasting is long lasting && squad.Members.Contains(world.LastingIds.Find(Ids.To(lasting))));
 
     private static Squad? SquadOf(World world, long lasting, int faction)
     {
@@ -426,7 +485,7 @@ internal sealed class HandOverStep(CokWorld cok)
 
     /// <summary>The engine leaves a squad standing that a defector was the last of. One with a platoon it takes away itself, and removing
     /// the squad alone would go behind its back.</summary>
-    private static void ClearAway(World world, int squad)
+    internal static void ClearAway(World world, int squad)
     {
         if (world.Squads.Find(squad) is { Members.Count: 0, PlatoonId: < 0 }) world.Squads.Remove(squad);
     }
@@ -440,6 +499,7 @@ internal sealed class HandOverStep(CokWorld cok)
     private void Remove(HandOver asked)
     {
         cok.Quest.Pending.Remove(asked);
+        _told.Remove(asked.Who);
         cok.Touch();
     }
 

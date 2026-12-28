@@ -442,9 +442,53 @@ internal static class FrecklePatterns
         return planes;
     }
 
+    /// <summary>
+    /// How much of the skin a beard's sheet covers (design/faceskin.md 3.8), 0 to 255: one of its channels, in every level of a full
+    /// chain, as the engine would sample it.
+    /// Choice: a sheet of another size than the freckles' files is refused, and that beard stays without freckles, as a girls' sheet of
+    /// another size gives none (<see cref="Read"/>). Kenshi's three are DXT5 of 1024 x 1024 with a full chain.
+    /// </summary>
+    internal static float[][] Coverage(byte[] sheet, int channel)
+    {
+        (int width, int height, _) = Dxt5.Header(sheet);
+        if (width != Size || height != Size) throw new NotSupportedException($"a beard's sheet of {width} x {height}; the freckles' files are {Size} x {Size}");
+
+        List<Dxt5.Level> levels = Dxt5.Levels(sheet);
+        if (levels.Count == 0) throw new InvalidDataException("the beard's sheet is not whole");
+
+        var cover = new float[(int)Math.Log2(Size) + 1][];
+        float[] r = new float[16], g = new float[16], b = new float[16], a = new float[16];
+        float[] picked = channel switch { 1 => g, 2 => b, 3 => a, _ => r };
+        for (int l = 0; l < cover.Length; l++)
+        {
+            // A sheet without small levels: each is the mean of the one above it.
+            if (l >= levels.Count)
+            {
+                cover[l] = Halved(cover[l - 1], Size >> (l - 1));
+                continue;
+            }
+
+            Dxt5.Level level = levels[l];
+            float[] plane = cover[l] = new float[level.Width * level.Height];
+            for (int by = 0; by < level.BlocksHigh; by++)
+                for (int bx = 0; bx < level.BlocksWide; bx++)
+                {
+                    Dxt5.DecodeBlock(sheet, level.Block(bx, by), r, g, b, a);
+                    for (int k = 0; k < 16; k++)
+                    {
+                        int x = bx * 4 + k % 4, y = by * 4 + k / 4;
+                        if (x < level.Width && y < level.Height) plane[y * level.Width + x] = picked[k];
+                    }
+                }
+        }
+
+        return cover;
+    }
+
     /// <summary>A DXT5 file with its full chain from four square planes. Each level is the mean of the one above it, before any
-    /// rounding to blocks.</summary>
-    internal static byte[] Encode(float[][] planes, int size)
+    /// rounding to blocks. With a beard's coverage by level, each of the four channels is, texel by texel, the larger of the beard's
+    /// coverage and its own amount (3.8).</summary>
+    internal static byte[] Encode(float[][] planes, int size, float[][]? beard = null)
     {
         int levels = (int)Math.Log2(size) + 1;
         var file = new byte[Dxt5.FileLength(size, size, levels)];
@@ -453,6 +497,9 @@ internal static class FrecklePatterns
         {
             if (level.Index > 0) planes = [.. planes.Select(p => Halved(p, level.Width * 2))];
             float[][] from = planes;
+            // Choice: the larger of the two is taken anew in each level, from the beard's own level and the freckles' mean, and not by
+            // halving the level above: so at every distance the beard is shaded as its own sheet has it.
+            float[]? under = beard?[level.Index];
             Parallel.For(0, level.BlocksHigh, by =>
             {
                 Span<float> r = stackalloc float[16], g = stackalloc float[16], b = stackalloc float[16], a = stackalloc float[16];
@@ -463,7 +510,8 @@ internal static class FrecklePatterns
                     {
                         // A level narrower than a block repeats its last texel.
                         int i = Math.Min(by * 4 + k / 4, level.Height - 1) * level.Width + Math.Min(bx * 4 + k % 4, level.Width - 1);
-                        (r[k], g[k], b[k], a[k]) = (from[0][i], from[1][i], from[2][i], from[3][i]);
+                        float u = under is null ? 0 : under[i];
+                        (r[k], g[k], b[k], a[k]) = (Math.Max(from[0][i], u), Math.Max(from[1][i], u), Math.Max(from[2][i], u), Math.Max(from[3][i], u));
                         empty &= r[k] == 0 && g[k] == 0 && b[k] == 0 && a[k] == 0;
                     }
 
@@ -513,8 +561,9 @@ internal static class FrecklePatterns
     private static readonly ConcurrentDictionary<string, Lazy<Library>> Libraries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The maker of a mask (<see cref="FaceSkin.Maker"/>), on a worker: the file of <paramref name="file"/>'s pattern, layout and half in
-    /// place, whole. The bytes go to another name first and are moved, so no file of the target's name is ever half written.
+    /// The maker of a mask (<see cref="FaceSkin.Maker"/>), on a worker: the file of <paramref name="file"/>'s pattern, layout and half, with
+    /// the beard's shading in it when the file names a beard's sheet, in place, whole. The bytes go to another name first and are moved,
+    /// so no file of the target's name is ever half written.
     /// </summary>
     internal static bool Make(SkinFile file)
     {
@@ -524,7 +573,8 @@ internal static class FrecklePatterns
         {
             Library library = Libraries.GetOrAdd(FaceSkin.Identity(file.Source) ?? file.Source, _ => new Lazy<Library>(() => ReadFile(file.Source))).Value;
             Directory.CreateDirectory(Path.GetDirectoryName(file.Target)!);
-            File.WriteAllBytes(part, Encode(Paint(library.Pattern(file.Skin.Pattern), file.Line.Female, file.Half), Size));
+            float[][]? beard = file.Beard is null ? null : Coverage(File.ReadAllBytes(file.Beard), file.BeardChannel);
+            File.WriteAllBytes(part, Encode(Paint(library.Pattern(file.Skin.Pattern), file.Line.Female, file.Half), Size, beard));
             File.Move(part, file.Target, overwrite: true);
             FaceSkin.Say(string.Create(CultureInfo.InvariantCulture, $"[cok] skin: made {name} in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms"));
             return true;

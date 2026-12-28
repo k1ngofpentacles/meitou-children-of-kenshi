@@ -11,7 +11,7 @@ namespace MeitouChildrenOfKenshi;
 /// </summary>
 internal static class LookLayers
 {
-    internal const string Head = "Head", Chest = "Chest", Belly = "Belly";
+    internal const string Head = "Head", Chest = "Chest", Shape = "Shape", Belly = "Belly";
 
     /// <summary>The engine rounds a strength to this many steps and rebuilds the look at each: the look moves by the day, without jumps
     /// that show.</summary>
@@ -24,8 +24,12 @@ internal static class LookLayers
     /// </summary>
     private static readonly string[] Sculpted = [.. BodySculpt.Curves.Where(curve => BodySculpt.Table.Any(item => item.Curve == curve))];
 
-    /// <summary>The layers in their order. <see cref="Belly"/> is the last one and the pregnancy's; the others are a child's.</summary>
-    internal static readonly IReadOnlyList<string> Names = [Head, Chest, .. Sculpted, Belly];
+    /// <summary>The layers in their order. <see cref="Belly"/> is the last one and the pregnancy's; the others are a child's. <see cref="Shape"/> stands after those that were
+    /// there before it, so that each of them keeps its place.</summary>
+    internal static readonly IReadOnlyList<string> Names = [Head, Chest, .. Sculpted, Shape, Belly];
+
+    /// <summary>The place of <see cref="Belly"/> in <see cref="Names"/>.</summary>
+    internal static readonly int BellyAt = Names.Count - 1;
 
     /// <summary>The engine's layers in the order of <see cref="Names"/>; null without a game.</summary>
     private static ModLookBulges[]? _layers;
@@ -48,22 +52,28 @@ internal static class LookLayers
     /// Choice: the strengths are the formulas' own, not rounded to 64ths; design/look.md 3.5 does not say who rounds. The engine does it
     /// when it takes them, so a strength under 1/128 is set and drawn as 0 and not cleared: the same picture, one entry more.
     /// </summary>
-    internal static IReadOnlyList<LayerState> For(Child child, double q)
+    /// <param name="shek">Whether the child is drawn on the Shek's meshes (<see cref="ChildLook.BoneNamed"/> of its race): the marks of a girl's
+    /// trunk are her mesh family's, and the head has the pushes of the horns and plates.</param>
+    /// <param name="faceStrength">The player's setting. It is the sliders' (<see cref="ChildLook.Compute"/>), and of the layers only the Shek pushes go by it.</param>
+    internal static IReadOnlyList<LayerState> For(Child child, double q, bool shek = false, double faceStrength = 1)
     {
-        bool female = child.Female;
+        bool female = child.Female, hooks = TrunkMove.Available;
         var states = new LayerState[Names.Count];
         for (int i = 0; i < states.Length; i++)
         {
             states[i] = Names[i] switch
             {
-                Head => new LayerState(HeadShapes.For(female, q), (float)HeadShapes.Strength(female, q)),
+                Head => new LayerState(HeadShapes.For(female, q, shek, faceStrength), (float)HeadShapes.Strength(female, q)),
 
-                // The marker is no bulge: it asks for the chest morph. Never without its hooks, as the engine would bake a bump.
-                Chest => female && ChestBake.Available ? new LayerState([ChestMorph.Marker], (float)ChestMorph.Strength(q)) : LayerState.None,
+                // The marker is no bulge: it asks for the bust's part of the one move. Never without its hooks, as the engine would bake a bump.
+                Chest => female && hooks ? new LayerState([ChestMorph.Marker], (float)ChestMorph.Strength(q)) : LayerState.None,
+
+                // No bulge either: the age that the tables of the head, trunk and limbs are read at (GrowthShape). It says the age itself, so its strength is whole.
+                Shape => hooks && GrowthShape.Item(female, shek, q) is { } shape ? new LayerState([shape], 1) : LayerState.None,
 
                 // The pregnancy's (design/look.md 3.9 C): no child has it, and Apply does not touch it.
                 Belly => LayerState.None,
-                var curve => BodySculpt.For(curve, female, child) is { Count: > 0 } bulges
+                var curve => BodySculpt.For(curve, female, child, hooks, shek) is { Count: > 0 } bulges
                     ? new LayerState(bulges, (float)BodySculpt.Strength(curve, female, q))
                     : LayerState.None,
             };
@@ -98,6 +108,22 @@ internal static class LookLayers
             {
                 mine[i].Clear(cold);
             }
+        }
+    }
+
+    /// <summary>Sets or clears the pregnancy's layer alone (design/look.md 3.9 C), by the rule of <see cref="Apply"/>. Serial phases only.</summary>
+    internal static void SetBelly(CharacterCold cold, LayerState belly)
+    {
+        if (_layers?[BellyAt] is not { } layer) return;
+
+        if (belly.Draws)
+        {
+            layer.Set(cold, belly.Bulges);
+            layer.SetStrength(cold, belly.Strength);
+        }
+        else
+        {
+            layer.Clear(cold);
         }
     }
 
@@ -141,7 +167,7 @@ internal static class LookLayers
     /// </summary>
     internal static IReadOnlyList<string> SelfCheck()
     {
-        var bad = new List<string>();
+        var bad = new List<string>(HeadShapes.SelfCheck());
         foreach (BodySculpt.Item item in BodySculpt.Table)
             if (Array.IndexOf(BodySculpt.Curves, item.Curve) < 0) bad.Add($"{item.Name}: no curve '{item.Curve}'");
 
@@ -162,8 +188,11 @@ internal static class LookLayers
                         foreach ((string key, _) in item.Mod) child.Target[key] = all;
 
                 foreach (string curve in BodySculpt.Curves)
-                    foreach (LookBulge bulge in BodySculpt.For(curve, female, child))
-                        if (!float.IsFinite(bulge.Push)) bad.Add($"{tag} {curve} on {bulge.Bone}: push {bulge.Push} with every value at {value?.ToString() ?? "none"}");
+                    foreach (bool hooks in new[] { false, true })
+                        foreach (bool shek in new[] { false, true })
+                            foreach (LookBulge bulge in BodySculpt.For(curve, female, child, hooks, shek))
+                                if (!float.IsFinite(bulge.Push) || bulge.Problem() is not null)
+                                    bad.Add($"{tag} {curve} on {bulge.Bone}: push {bulge.Push}, {bulge.Problem() ?? "valid"}, with every value at {value?.ToString() ?? "none"}");
             }
         }
 

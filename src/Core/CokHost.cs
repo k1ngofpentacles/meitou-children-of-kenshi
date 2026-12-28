@@ -42,6 +42,9 @@ public sealed class CokHost(string modId, string version, RngPurpose purpose, Ac
     /// <summary>The sets of <c>cok-golden</c> and the lines it keeps for this run of the game.</summary>
     public GoldenSets Golden { get; } = new();
 
+    /// <summary>The parts of <c>cok-odds</c>; each unit that owns a draw adds its own.</summary>
+    public OddsParts Odds { get; } = new();
+
     /// <summary>The settings page, the values typed with <c>cok-set</c> and the snapshot the rules read (design/interface.md 2.1).
     /// Until <c>Mod.Initialize</c> has given the page to the engine it holds the defaults.</summary>
     public SettingsStore Settings { get; } = new(text => log("[cok] " + text));
@@ -54,13 +57,38 @@ public sealed class CokHost(string modId, string version, RngPurpose purpose, Ac
     public ListFiles Lists => field ??= new ListFiles(Settings, Log) { Tr = (text, args) => Tr(text, args) };
 
     /// <summary>The import of the originals' settings file (design/interface.md 3.7). Made on first use, as the lists are.</summary>
-    public ConfigImport Config => field ??= new ConfigImport(Settings, Log);
+    public ConfigImport Config => field ??= new ConfigImport(Settings, Lists, Log);
 
     /// <summary>The hooks that keep young children silent when hit (design/interface.md 3.9); put in by <c>Mod.Initialize</c>.</summary>
     public ChildVoice Voice => field ??= new ChildVoice(this);
 
+    /// <summary>The Bloodline panel as the last frame drew it; null while none is drawn. For the host's thread alone: the panel's display (interface
+    /// unit 9) sets it, <c>cok-panel-text</c> reads it.</summary>
+    internal PanelDrawn? PanelDrawn { get; set; }
+
+    /// <summary>The Bloodline panel's display and its button (design/interface.md 3.1, 3.2, 3.4); put in by <c>Mod.Initialize</c>.</summary>
+    internal PanelUi Panel => field ??= new PanelUi(this);
+
+    /// <summary>The game's panel calls an infant asleep and not unconscious (design/interface.md 3.3.2); put in by <c>Mod.Initialize</c>.</summary>
+    internal AsleepWord Asleep => field ??= new AsleepWord(this);
+    /// <summary>The hooks on Meitou's own stats window, which draw the panel's button there (design/interface.md 5.1); put in by <c>Mod.Initialize</c>.</summary>
+    public StatsWindowHooks StatsWindow => field ??= new StatsWindowHooks(this);
+
+    /// <summary>The limited character editor of a growing child (design/interface.md 3.12); put in by <c>Mod.Initialize</c>.</summary>
+    public ChildEditor Editor => field ??= new ChildEditor(this);
+
     /// <summary>The hook that leaves the Christmas beard off children (answer 211); put in by <c>Mod.Initialize</c>.</summary>
     public ChristmasDress Christmas => field ??= new ChristmasDress(this);
+
+    /// <summary>The hold of a carried infant (design/look.md 3.11): the pose modifier, put in by <c>Mod.Initialize</c>, and what the step tells it.</summary>
+    internal Cradle Cradle => field ??= new Cradle(Log);
+
+    /// <summary>Why nobody runs from enemies by the mod's own goal (design/childhood.md 4.12 m 7); null when they do. The goal's number is claimed once
+    /// for the run of the game, in <c>Mod.Initialize</c>; until then, and without a game, it is not bound.</summary>
+    public string? FlightOff { get; set; } = "not claimed";
+
+    /// <summary>The same for the goal by which the father of the child stays with her (point 6 there).</summary>
+    public string? GuardOff { get; set; } = "not claimed";
 
     /// <summary>The races and families of the last load that succeeded; empty before the first, and without a loader.</summary>
     public RaceRegistry Races => Registry?.Current ?? RaceRegistry.Empty;
@@ -95,12 +123,37 @@ public sealed class CokHost(string modId, string version, RngPurpose purpose, Ac
     /// it was not found.</summary>
     public string InstallRoot { get; set; } = "";
 
+    /// <summary>The editor's limits by race and sex, for the face rule (design/childhood.md 4.5). Made on first use, when the game's
+    /// data and folder are known; a test sets its own.</summary>
+    public EditorLimits EditorLimits
+    {
+        get => field ??= new EditorLimits((race, female) => EditorLimits.Read(Data, InstallRoot, race, female), Log);
+        set;
+    }
+
     /// <summary><c>cok-test on</c>: the test commands act. It lives with the run of the game, not with the world, and is off at
     /// every start (answer 95).</summary>
     public bool TestOn { get; set; }
 
+    /// <summary><c>cok-height-limit</c>: the <c>Height</c> at which a held child of any race is released, in place of the race's own
+    /// value and of the general one, for this run of the game (design/childhood.md 3.4, L6b). Null: none was given.</summary>
+    public double? HeightLimit { get; set; }
+
+    /// <summary><c>cok-net off</c>: newborns that no birth reported are left to growth, for this run of the game (design/childhood.md 4.2).
+    /// Most scenarios of growth and of the looks spawn their child from a newborn template and are about growing.</summary>
+    public bool NetOff { get; set; }
+
     /// <summary><c>cok-throw ready</c>: the next <c>Ready</c> throws once. Kept here because that <c>Ready</c> belongs to a new world.</summary>
     public bool ThrowReady { get; set; }
+
+    private int _dataFileFault;
+
+    /// <summary><c>cok-state cut</c>: the next save that is written has this mod's data file damaged on disk. Kept here because the
+    /// engine tells the mod, and not a world, that a save was written.</summary>
+    public void DamageNextSave(DataFileFault fault) => Interlocked.Exchange(ref _dataFileFault, (int)fault);
+
+    /// <summary>The damage asked for, once. The command sets it on the tick's thread, the written save is told on the host's.</summary>
+    internal DataFileFault TakeDataFileFault() => (DataFileFault)Interlocked.Exchange(ref _dataFileFault, (int)DataFileFault.None);
 
     /// <summary>Where the 64 bits of a load's number come from.
     /// Choice: the system's random generator. V73 a 1 says "made outside the tick" and not from what.</summary>

@@ -11,12 +11,12 @@ public sealed class Mod : IMod
 {
     public const string Id = "MeitouChildrenOfKenshi";
 
-    /// <summary>The stage this build plays: 1 on the branch work; the branch stage2 sets it to 2 with the birth unit. A race file's
+    /// <summary>The stage this build plays: 1 on the branch work, 2 on the branch stage2 since children are born there. A race file's
     /// fault that stops only births brings the notice from stage 2 on (V111).</summary>
-    public const int Stage = 1;
+    public const int Stage = 2;
 
     /// <summary>The Meitou version the mod was tested with. It runs on a newer one too, and says so (answer 105).</summary>
-    public const string TestedEngine = "0.47.1";
+    public const string TestedEngine = "0.56.0";
 
     /// <summary>The running Meitou version when it is newer than <see cref="TestedEngine"/>, for the notice of design/interface.md 3.8;
     /// null when there is nothing to say. Of the run of the game, not of a world.</summary>
@@ -80,6 +80,23 @@ public sealed class Mod : IMod
         // looks share their morphs.
         context.AddLookExtras(LegacyKeys.Extras);
 
+        // A carried infant (design/look.md 3.11): the mark in its look, and the hold on its carrier's arm. The frame callback only
+        // finds out whether the engine still tells the mod whom it draws.
+        Bundle.Register(context);
+        InfantClothes.Register(context, host.Log);
+        context.AddPoseModifier(host.Cradle);
+        Func<CharacterId, bool> drawn = id => context.DrawnAt(EffectAnchor.Bone(id, Cradle.Upper)) is not null;
+        context.AddFrame(_ => host.Cradle.OnFrame(drawn));
+        HipAnchor.Install(context.Harmony, context.Log, host.Cradle);
+        RejectedFile.Install(context.Harmony, context.Log, Id);
+
+        // Its lying body takes the child's measures when it joins (design/look.md section 7, row 15).
+        LyingBody.Check(context.Log);
+
+        // What carrying it costs (design/childhood.md 4.12 f): the word on the State line, and the postfix that gives the penalty of a missing arm.
+        context.AddStatusEffect(InfantCarry.Status);
+        OneArm.Install(context.Harmony, context.Log);
+
         // The two hooks on the engine's shape maths (design/look.md 5). A missing member logs its line and leaves children to
         // the sliders alone; it never stops the mod.
         BoneFactors.Install(context.Harmony, context.Log);
@@ -90,10 +107,46 @@ public sealed class Mod : IMod
         FaceSkin.Install();
         // The seven hooks of the girls' chest on the bulge code and the renderer (design/look.md 5), all or none.
         ChestBake.Install(context.Harmony, context.Log);
+        // An eighth on the renderer, with a flag of its own: no girl is drawn before the correction of her shape is answered (V209).
+        LookHold.Install(context.Harmony, context.Log);
         // Before the first world is made: its people are rolled then.
         ChildHair.Install(context.Harmony, context.Log);
+        // The hair of a child drawn younger than 3 (V229 A): a prefix where the engine reads a look's hair.
+        AgeHair.Install(context.Harmony, context.Log);
         // The character screen's figures (answer 223): two hooks on the engine's previews.
         EditorLook.Install(context.Harmony, context.Log);
+        // The limited character editor of a growing child (design/interface.md 3.12): the postfix on the editor's rows, the heading on the two
+        // empty tabs, the hidden buttons with the surgeon's line, and a look at each frame whether the editor is open. In the same frame, behind
+        // that look, the free screen of a child that has joined (3.12 B): what an editor that has just closed left behind is gone by then.
+        int editorFaults = 0;
+        host.Editor.Install(context.Harmony);
+        context.AddEditorRows(host.Editor.Rows);
+        context.AddUi(new ChildEditorUi(host.Editor));
+        Func<CharacterId, bool> openFree = id => context.Interface.OpenScreen(ModScreen.CharacterEditor, ScreenTarget.Of(id));
+        context.AddFrame(frame =>
+        {
+            try
+            {
+                LookHold.EditorOpen = context.Interface.IsOpen(ModScreen.CharacterEditor);
+                host.Editor.OnFrame(context.Interface.IsOpen(ModScreen.CharacterEditor));
+
+                // The game gives no other frame before this editor has closed.
+                if (host.Editor.OpenDue(frame.Snapshot.Extra<CokView>()?.ScreenDue, openFree)) LookHold.EditorOpen = true;
+            }
+            catch (Exception e)
+            {
+                // A throw would remove the callback for good, and with it what tells the world that the editor has closed.
+                if (editorFaults++ == 0) host.Log($"interface: limited editor: the frame failed: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
+            }
+        });
+        // The Bloodline panel beside the stats window and its button in it (design/interface.md 3.4). It catches its own errors.
+        context.AddUi(host.Panel);
+        context.AddFrame(host.Panel.OnFrame);
+        // An infant is asleep on the game's own panel, and not unconscious (design/interface.md 3.3.2). It catches its own errors.
+        context.AddUi(host.Asleep);
+        context.AddFrame(host.Asleep.OnFrame);
+        // The same button in Meitou's own stats window, which takes no controls of a mod: two postfixes (design/interface.md 5.1).
+        host.StatsWindow.Install(context.Harmony);
         // The postfix on the engine's Christmas wardrobe: no beard on a child unless the player ticks it (answer 211).
         host.Christmas.Install(context.Harmony);
         LookLayers.Register(context);
@@ -103,24 +156,43 @@ public sealed class Mod : IMod
         // before there is a world.
         host.Voice.Install(context.Harmony);
         context.AddFrame(frame => host.Voice.Shown = frame.Snapshot);
-        host.InstallRoot = Meitou.Content.GameInstall.Locate()?.Root ?? "";
+        host.InstallRoot = EditorLimits.InstallRoot(context.Folder);
 
         // The races and families, once, before any world is made and before the engine starts its own Lua host
         // (design/registry.md 2.1). Load never throws: a failure leaves the registry empty and says so in the log.
         host.Registry = new RegistryLoader(context.Name, context.Folder, context.Log,
-            id => context.Data.Find(id) is { } record ? new DataRecord(record.Type, record.GetBool("single gender")) : null,
+            id => context.Data.Find(id) is { } record ? new DataRecord(record.Type, record.GetBool("single gender"), record.GetBool("carriable")) : null,
             () => RegistryLoader.EnabledMods(context.Log));
         host.Registry.Load();
+        // Before Initialize ends: the engine reads the list right after it.
+        RegistryLoader.LeaveOut(context.Manifest.ReplacesScripts, host.Registry.OnlyRegister, context.Log);
+
+        // The goals by which whoever carries an infant runs from enemies and the father stays with her (design/childhood.md 4.12 m). Their numbers
+        // first, then the system, which says for each world what acts on them.
+        InfantDanger.Claim(host, InfantDanger.HookName, () => context.AddGoalType(InfantDanger.Flight, "Running from enemies"));
+        InfantDanger.Claim(host, InfantDanger.GuardHook, () => context.AddGoalType(InfantDanger.Guarding, "Guarding the baby"));
 
         // The name keys the save entry (design/state.md 2.2): it may never change.
         context.AddSystem(CokSystem.Name, _ => new CokSystem(host, context.Population), SystemAnchor.End);
 
+        // Only for the test command cok-state cut: until it is given, a written save is left as it is.
+        context.AddSaveWritten(folder => DataFileFaults.SaveWritten(host, folder));
+
         // The quest's hand-over: the two effects of its dialogue lines, and the engine's private Rejoin (design/content.md 4.2, 4.8).
         QuestEffects.Register(context);
         HandOverStep.Install(host);
+        StoryCages.Install(context.Harmony, host);
+
+        // The two in a Couple Bed lie side by side. During Initialize only: the engine takes such a bed at no other time.
+        CoupleBed.Register(context, host.Log);
+        // And whoever gets up from its inner place stands beside it.
+        CoupleBed.Install(context.Harmony, host.Log);
+
+        // The copies of girls' textures, before a girl is met (V233): after the registry, which says whose.
+        MadeAhead.Start(host.InstallRoot, host.Registry.Current.Order, context.Data.Find);
 
         AllCommands.Add(host);
-        foreach (CommandSpec spec in host.Commands.Specs) AddToConsole(context, spec);
+        foreach (CommandSpec spec in host.Commands.Specs) AddToConsole(context, host, spec);
 
         // Choice: the untested-engine line and the guard come last, with the loaded line, which is last so that it also says that
         // everything above went through. The design does not say where in Initialize they stand (design/data.md 6 and 7.2). The
@@ -135,12 +207,13 @@ public sealed class Mod : IMod
 
     /// <summary>
     /// A console callback runs on the host's thread while a tick may be in flight, so it only takes the tag off and queues the
-    /// one command type (design/tests.md 2.1 and 2.2). The answer comes in the log, from step 1 of the mod's system.
+    /// one command type (design/tests.md 2.1 and 2.2). The answer comes in the log, from step 1 of the mod's system; that of a command
+    /// that tells what is drawn comes from here.
     /// </summary>
-    private static void AddToConsole(ModContext context, CommandSpec spec) =>
+    private static void AddToConsole(ModContext context, CokHost host, CommandSpec spec) =>
         context.AddConsoleCommand(spec.Verb, spec.Usage, spec.Help, command =>
         {
-            command.Enqueue(CommandTable.Make(spec.Verb, command.Arguments, command.Tick));
+            CommandTable.Give(spec, CommandTable.Make(spec.Verb, command.Arguments, command.Tick), host, command.Enqueue);
             return CommandTable.ConsoleReply;
         });
 }

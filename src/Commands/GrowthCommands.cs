@@ -54,7 +54,7 @@ internal static class GrowthCommands
 
         table.Add(new CommandSpec("cok-race", "cok-race <who> <race id>",
             "changes a character's race by the game's own command, one tick later",
-            CommandClass.T, call => Carry(call, (growth, id) => growth.CommandRace(call, id, call.Word(1))))
+            CommandClass.T, call => Carry(call, (growth, id) => growth.CommandRace(call, id, call.Word(1)), anyone: true))
         {
             StepOf = InStep4,
             Check = static call => call.Word(1),
@@ -78,10 +78,12 @@ internal static class GrowthCommands
     private static IGrowthWorld EngineOf(CommandCall call) => call.World.Growth.Engine ?? throw new CommandError(CommandTable.NotReadyError);
 
     /// <summary>A noted command's turn: the character has to be in the world; the rule's reason becomes the error line.</summary>
-    private static void Carry(CommandCall call, Func<Growth, CharacterId, string?> act)
+    /// <param name="anyone">Also somebody of the world, by a name only one living character has.</param>
+    private static void Carry(CommandCall call, Func<Growth, CharacterId, string?> act, bool anyone = false)
     {
-        CommandTarget who = call.Who(0);
+        CommandTarget who = anyone ? call.WhoOfAll(0) : call.Who(0);
         if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
+        call.RefuseInfant(who);
         if (act(call.World.Growth, who.Id) is { } reason) call.Fail(reason);
     }
 
@@ -140,12 +142,14 @@ internal static class GrowthCommands
 
         // The fields of design/tests.md 3.4 in their order; then what design/growth.md 8 adds (the template id for lists.txt, the
         // ticks row R2c still holds it back) and, a choice, the mark that keeps a child and its flags, which scenarios assert on.
+        // Choice: whether its head is shaven too, for shaved-child; no command of design/tests.md 3 shows it.
         call.Line($"growth '{name}' phase={child.Phase} race={child.RaceKey} t={N(growth.Progress(child))} days-left={N(left?.Left)} days={N(child.DaysInForce)} "
             + $"last={N(child.LastGrowthDay)} next={(growth.NextDue(child) is double due && double.IsFinite(due) ? N(due) : "-")} "
             + $"strength={N(child.Stats.GetValueOrDefault("strength", 1f))} dexterity={N(child.Stats.GetValueOrDefault("dexterity", 1f))} "
             + $"limb={N(child.Stats.GetValueOrDefault(StatRamp.Limbs, 1f))} roll={roll} template={child.TemplateId} "
             + $"held-back={(who.Id.IsNone ? 0 : growth.JoinTicksLeft(who.Id))} grown-by={child.GrownBy} flags={child.Flags} "
-            + $"own-days={N(child.GrowthDaysOverride)} born={N(child.GrowthBornDay)} swap={(growth.SwapUnderWay(child.Lasting) ? "under-way" : "no")}");
+            + $"own-days={N(child.GrowthDaysOverride)} born={N(child.GrowthBornDay)} "
+            + $"shaven={(body is null ? "-" : EngineOf(call).Shaven(who.Id) ? "yes" : "no")} swap={(growth.SwapUnderWay(child.Lasting) ? "under-way" : "no")}");
 
         if (body?.Parts is { } parts)
         {
@@ -180,12 +184,16 @@ internal static class GrowthCommands
             throw new CommandError($"{who.Label} is no child of the mod's");
 
         call.World.Growth.SetDaysOverride(child, days);
+
+        // The carried days hang on the length of growth (V97). For every other child this does nothing.
+        call.World.Infant.Reckon(child);
         call.Line($"growth-days {who.Name} = {(days is double set ? N(set) : "off")}");
     }
 
     private static void Stat(CommandCall call)
     {
-        CommandTarget who = call.Who(0);
+        // Choice: also somebody of the world by a name only one living character has, as cok-npc meet takes it.
+        CommandTarget who = call.WhoOfAll(0);
         string stat = call.Word(1);
         int index = StatNames.IndexOf(stat);
         if (index < 0) call.Fail($"no stat '{stat}' (stats: {string.Join(", ", StatNames.All)})");

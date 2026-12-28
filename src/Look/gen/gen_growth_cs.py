@@ -11,6 +11,14 @@ may change neither research/ nor another mod.
 Output check, done here in Python on the numbers as written (the same formulas as GrowthCurve.cs): at age 3 every key's value is K and at
 age 18 it is 100 (body) or 0 (face); the weights are >= 0 and sum to 1 within 1e-12; each reference curve is 0 at 3 and 1 at 18 and rises.
 GrowthCurve.SelfCheck() repeats the check in C#.
+A key may carry "baby": [v0, v1, v2], its values at ages 0, 1 and 2 in the unit of K; it becomes the row's Baby argument.
+A face key may carry "limit": [lowest, highest], either null for none: what the drawn weight is held at (GrowthCurve.Held); the row's Low and High.
+"signed": true on the first key of a pair: its row is added to that slider alone, below 0 too (Signed).
+The section "shek" has the rows that only a child on the Shek heads takes (V237), under "M" and "F", on the curves of that sex; written as ShekMale
+and ShekFemale. A key there may carry "toward": the row is then the share of the way from the child's own value to that number (Toward), and with
+"beyond": "keep" an own value past it stays (KeepBeyond). A section or a word in a key that this script does not know stops it.
+The section "shek_rows" has, under "M" and "F", the rows of M and F in which a child on the Shek heads differs from the human children (V245: a table by
+people); null: it has no such row. Written as ShekMaleRows, ShekFemaleRows and the names they lack.
 """
 import json, math, sys
 from pathlib import Path
@@ -18,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / 'GrowthCurveData.g.cs'
 SEXES = (('M', 'Male'), ('F', 'Female'))
+KNOWN = {'kind', 'K', 'wS', 'wN', 'wP', 'baby', 'limit', 'table', 'toward', 'beyond', 'signed'}
 
 
 def lit(x):
@@ -34,7 +43,16 @@ def curves(c):
     return s, n, p
 
 
-def check(name, sex):
+def row(key, kd):
+    key = 'cok:' + key[len('MeitouBL_'):] if key.startswith('MeitouBL_') else key
+    return (f'new("{key}", {"true" if kd["kind"] == "face" else "false"}, {lit(kd["K"])}, {lit(kd["wS"])}, '
+            f'{lit(kd["wN"])}, {lit(kd["wP"])}' + (', [' + ', '.join(lit(x) for x in kd['table']) + ']' if 'table' in kd else '')
+            + ((', ' if 'table' in kd else ', Baby: ') + '[' + ', '.join(lit(x) for x in kd['baby']) + ']' if 'baby' in kd else '')
+            + ''.join(f', {side}: {lit(x)}' for side, x in zip(('Low', 'High'), kd.get('limit', ())) if x is not None)
+            + (f', Toward: {lit(kd["toward"])}' if 'toward' in kd else '') + (', KeepBeyond: true' if 'beyond' in kd else '') + (', Signed: true' if kd.get('signed') else '') + '),')
+
+
+def check(name, sex, shek=False):
     problems = []
     s, n, p = curves(sex['curves'])
     for label, f in (('s', s), ('n', n), ('p', p)):
@@ -44,6 +62,22 @@ def check(name, sex):
         if any(b <= a for a, b in zip(ys, ys[1:])):
             problems.append(f'{name} curve {label} does not rise')
     for key, kd in sex['keys'].items():
+        if 'toward' in kd or 'beyond' in kd:
+            if not shek or kd['kind'] != 'face' or type(kd.get('toward')) not in (int, float) or not math.isfinite(kd['toward']) or kd.get('beyond', 'keep') != 'keep' or 'limit' in kd:
+                problems.append(f'{name} {key}: toward must be a finite number of a face key of the section shek without a limit, beyond only "keep" and only with it')
+            if not all(0 <= x <= 1 for x in (kd['K'], *kd.get('baby', ()))):
+                problems.append(f'{name} {key}: a row with toward is a share, 0 to 1')
+        if shek and set(kd) - KNOWN:
+            problems.append(f'{name} {key}: unknown {sorted(set(kd) - KNOWN)}')
+        if 'baby' in kd:
+            b = kd['baby']
+            if not (isinstance(b, list) and len(b) == 3 and all(type(x) in (int, float) and math.isfinite(x) for x in b)):
+                problems.append(f'{name} {key}: baby must be three finite numbers (ages 0, 1, 2)')
+        if 'limit' in kd:
+            m = kd['limit']
+            if not (kd['kind'] == 'face' and isinstance(m, list) and len(m) == 2 and m != [None, None]
+                    and all(x is None or type(x) in (int, float) and math.isfinite(x) for x in m) and (m[0] or 0) <= 0 <= (m[1] or 0)):
+                problems.append(f'{name} {key}: limit must be [lowest, highest] of a face key, 0 between them, null for none')
         if 'table' in kd:
             if len(kd['table']) != 16 or kd['table'][0] != kd['K'] or kd['table'][-1] != (100.0 if kd['kind'] == 'body' else 0.0):
                 problems.append(f'{name} {key}: table must be 16 yearly values from K to the adult end')
@@ -73,6 +107,20 @@ def main():
     problems = []
     for code, name in SEXES:
         problems += check(name, model[code])
+    shek = model['shek']
+    if set(shek) != {'about', 'M', 'F'} or any(set(shek[code]) != {'keys'} for code, _ in SEXES):
+        problems.append('the section shek: about, M and F, each with keys and nothing else')
+    else:
+        for code, name in SEXES:
+            problems += check('Shek' + name, {'curves': model[code]['curves'], 'keys': shek[code]['keys']}, shek=True)
+            problems += [f'Shek{name} {key}: also a key of {name}' for key in shek[code]['keys'] if key in model[code]['keys']]
+    rows = model['shek_rows']
+    if set(rows) != {'about', 'M', 'F'} or any(set(rows[code]) != {'keys'} for code, _ in SEXES):
+        problems.append('the section shek_rows: about, M and F, each with keys and nothing else')
+    else:
+        for code, name in SEXES:
+            problems += check(name + ' (Shek rows)', {'curves': model[code]['curves'], 'keys': {k: v for k, v in rows[code]['keys'].items() if v}})
+            problems += [f'Shek row {name} {key}: no key of {name}' for key in rows[code]['keys'] if key not in model[code]['keys']]
     if problems:
         sys.exit('check failed:\n' + '\n'.join(problems))
     o = ['// <auto-generated>',
@@ -92,10 +140,29 @@ def main():
         o.append(f'        {lit(nk)}, {lit(pb["q"])}, {lit(pb["w"])},')
         o.append('        [')
         for key, kd in sx['keys'].items():
-            name = 'cok:' + key[len('MeitouBL_'):] if key.startswith('MeitouBL_') else key
-            o.append(f'            new("{name}", {"true" if kd["kind"] == "face" else "false"}, {lit(kd["K"])}, {lit(kd["wS"])}, '
-                     f'{lit(kd["wN"])}, {lit(kd["wP"])}' + (', [' + ', '.join(lit(x) for x in kd['table']) + ']' if 'table' in kd else '') + '),')
+            o.append('            ' + row(key, kd))
         o.append('        ]);')
+        o.append('')
+    for code, name in SEXES:
+        o.append(f'    /// <summary>The rows of a {"girl" if code == "F" else "boy"} on the Shek heads alone, on the curves of <see cref="{name}"/>.</summary>')
+        o.append(f'    internal static readonly GrowthKey[] Shek{name} =')
+        o.append('    [')
+        for key, kd in shek[code]['keys'].items():
+            o.append('        ' + row(key, kd))
+        o.append('    ];')
+        o.append('')
+    for code, name in SEXES:
+        who = 'girl' if code == 'F' else 'boy'
+        o.append(f'    /// <summary>The rows of <see cref="{name}"/> in which a {who} on the Shek heads differs from a human one.</summary>')
+        o.append(f'    internal static readonly GrowthKey[] Shek{name}Rows =')
+        o.append('    [')
+        for key, kd in rows[code]['keys'].items():
+            if kd:
+                o.append('        ' + row(key, kd))
+        o.append('    ];')
+        o.append('')
+        o.append(f'    /// <summary>The rows of <see cref="{name}"/> that such a {who} has not.</summary>')
+        o.append(f'    internal static readonly string[] Shek{name}Without = [' + ', '.join(json.dumps(k) for k, v in rows[code]['keys'].items() if v is None) + '];')
         o.append('')
     o[-1] = '}'
     OUT.write_text('\n'.join(o) + '\n', encoding='utf-8')

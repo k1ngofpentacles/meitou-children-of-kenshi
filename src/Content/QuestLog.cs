@@ -112,11 +112,22 @@ public static class QuestLog
 
     public static void Refused(CokWorld world, string recordId, string reason) => world.Log($"hand-over refused {recordId}: {reason}");
 
-    public static void GivenUp(CokWorld world, string recordId, string reason) => world.Log($"hand-over given up {recordId}: {reason}");
+    public static void Waits(CokWorld world, string recordId, string reason) => world.Log($"hand-over waits {recordId}: {reason}");
 
     public static void NotFound(CokWorld world, string recordId, string town) => world.Log($"handed-over {recordId} not found at {town}");
 
     public static void Hint(CokWorld world, string recordId) => world.Log($"hand-over hint {recordId}: leads the squad");
+
+    // ---- the cages of the story's town ----
+
+    /// <summary>Natsuko or Lana was made without a cage and has one now.</summary>
+    /// <param name="left">How many ordinary slaves stepped out for her.</param>
+    public static void Caged(CokWorld world, string recordId, int left) => world.Log($"story cage {recordId}: {(left == 0 ? "a free one" : "the place of an ordinary slave")}");
+
+    public static void NoCage(CokWorld world, string recordId) => world.Log($"story cage {recordId}: none that somebody may leave");
+
+    /// <summary>Takes the host, as <see cref="NoRejoin"/> does.</summary>
+    public static void NoCages(CokHost host, string why) => host.Log($"story cages: {why}; Lana may stand beside the cages");
 
     /// <summary>Takes the host, because it is written at the start of the game, before there is a world.</summary>
     public static void NoRejoin(CokHost host) => host.Log("hand-over: no Rejoin, saved squads get a squad beside them");

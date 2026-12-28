@@ -8,10 +8,12 @@ namespace MeitouChildrenOfKenshi;
 public static class SelfCheck
 {
     /// <summary>In the order of the table of design/tests.md 4.2, as far as the code exists.
-    /// Choice: the name <c>stats</c> for the check of the 33 stat names; the table has no row for it.</summary>
+    /// Choice: the name <c>stats</c> for the check of the 33 stat names; the table has no row for it.
+    /// Choice: <c>container</c> stands beside <c>dice</c>, the other check of the state area, and not where the table has it.</summary>
     public static IReadOnlyList<(string Name, Func<IEnumerable<string>> Run)> All { get; } =
     [
         ("dice", Dice.Check),
+        ("container", ModContainer.Check),
         ("curves", GrowthMath.CheckCurves),
         ("growth", GrowthMath.CheckGrowth),
         ("curve", GrowthCurve.SelfCheck),
@@ -22,6 +24,11 @@ public static class SelfCheck
         ("stats", StatNames.Check),
         ("lists", SettingsSnapshot.Check),
         ("term", ConceptionMath.Check),
+        ("hold", PresetRule.Check),
+        ("split", StatSplit.Check),
+        ("infant", static () => InfantHunger.Check().Concat(InfantCarry.Check())),
+        ("kin", Kinship.Check),
+        ("npc", NpcChildren.Check),
     ];
 
     /// <summary>The checks that show their tables too (design/faceskin.md 6), by the name of the check and of its golden set.

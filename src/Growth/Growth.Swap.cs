@@ -97,7 +97,7 @@ public sealed partial class Growth
     }
 
     /// <summary>The grown character's own numbers, kept for good (2.3): every target, a goal where there is no target, what
-    /// Bloodlines set, the skin state and the grown eye (V90). The day is that of this update, also when the time was up while the child was away.</summary>
+    /// Bloodlines set (the hair colour of the birth, not one the player chose: 3.10), the skin state and the grown eye (V90). The day is that of this update, also when the time was up while the child was away.</summary>
     private void WriteGenes(Child child, double yearDays)
     {
         if (!world.Genes.TryGetValue(child.Lasting, out Genes? genes)) world.Genes.Add(child.Lasting, genes = new Genes(child.Lasting));
@@ -105,7 +105,7 @@ public sealed partial class Growth
         genes.Targets.Clear();
         foreach ((string name, float value) in child.Target) genes.Targets[name] = value;
         foreach ((string name, float value) in child.Goal) genes.Targets.TryAdd(name, value);
-        (genes.Hair, genes.Skin) = (child.Hair, child.Skin);
+        (genes.Hair, genes.Skin) = (child.BornHair ?? child.Hair, child.Skin);
         genes.StatBonus.Clear();
         foreach ((string name, float value) in child.StatBonus) genes.StatBonus[name] = value;
         (genes.Freckles, genes.Pattern, genes.BeardShift, genes.Female) = (child.Freckles, child.Pattern, child.BeardShift, child.Female);
@@ -118,7 +118,7 @@ public sealed partial class Growth
     /// every other gets the race change. A command passes over step 5.</summary>
     private void AfterGenes(IGrowthWorld engine, Child child, GrowthBody body, RaceEntry entry, bool byCommand)
     {
-        if (!byCommand && (!entry.Growth.SwapOnMaturity || entry.Growth.AdultRaceName.Length == 0))
+        if (!byCommand && !ChangesRace(entry))
         {
             TellMatured(child, body.Name);
             return;
@@ -142,12 +142,18 @@ public sealed partial class Growth
     /// </summary>
     private void GrownAtFirstSight(IGrowthWorld engine, Child child, GrowthBody body, RaceEntry entry)
     {
+        FoundGrown(child);
+        AfterGenes(engine, child, body, entry, byCommand: false);
+    }
+
+    /// <summary>Row R8 as far as the genes.</summary>
+    private void FoundGrown(Child child)
+    {
         double yearDays = (world.Hold.Length(child) + EffectiveDays(child)) / 15;
         (child.Phase, child.GrownBy, child.GrowthBornDay, child.LastGrowthDay) = (Phase.Grown, GrownBy.None, null, null);
         _nextDue.Remove(child.Lasting);
         world.Events.RaiseMaturing(child);
         WriteGenes(child, yearDays);
-        AfterGenes(engine, child, body, entry, byCommand: false);
     }
 
     /// <summary>
@@ -173,6 +179,8 @@ public sealed partial class Growth
                 foreach ((string name, float value) in Merged(child, body)) child.Rule.TryAdd(name, value);
             }
 
+            // One that was drawn as a child of the world becomes the adult of that drawing (V217); after cok-untag the targets are rolled anew.
+            if (!child.Has(ChildFlags.GrowthOff)) StrangerMarks.GiveOpen(body.Look, child);
             RollTargets(child, growth, seed: null);
         }
 

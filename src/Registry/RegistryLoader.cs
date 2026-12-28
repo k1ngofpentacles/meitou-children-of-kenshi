@@ -7,11 +7,15 @@ using Meitou.Data.Fcs;
 namespace MeitouChildrenOfKenshi;
 
 /// <summary>What the checks against the game's data ask of one record (design/registry.md 4.6): its type, and for a race whether
-/// it has one sex only (<c>single gender</c>).</summary>
-public readonly record struct DataRecord(FcsRecordType Type, bool SingleGender);
+/// it has one sex only (<c>single gender</c>) and whether the game can carry its bodies (<c>carriable</c>).</summary>
+public readonly record struct DataRecord(FcsRecordType Type, bool SingleGender, bool Carriable = true);
 
 /// <summary>An enabled mod whose <c>scripts/init</c> is searched for race and family files.</summary>
 public sealed record PluginMod(string Name, string Folder);
+
+/// <summary>A file of another mod that the engine's Lua host would run. Place is its place among the evaluated files; when it was not
+/// evaluated Place is null, and Why says it in the words that follow the file's name in the log.</summary>
+internal sealed record PluginScript(string Mod, string File, int? Place, string? Why = null);
 
 /// <summary>
 /// Finds the race and family files, runs them, resolves what they registered, checks the result against the game's data and
@@ -38,6 +42,7 @@ public sealed class RegistryLoader
     // The enabled mods and their folders as found at the first load; a reload uses them again (2.8).
     private IReadOnlyList<PluginMod>? _mods;
     private volatile RaceRegistry _current = RaceRegistry.Empty;
+    private volatile IReadOnlyList<string> _onlyRegister = [];
 
     /// <param name="ownName">This mod's name in the enabled list (<c>context.Name</c>): the first part of a built-in file's name in the log.</param>
     /// <param name="ownFolder">This mod's folder, with <c>races/</c> and <c>families/</c>.</param>
@@ -54,6 +59,29 @@ public sealed class RegistryLoader
     /// <summary>The result of the last load that succeeded; <see cref="RaceRegistry.Empty"/> before the first. The object is never
     /// changed, so a reader that holds it is safe across a reload.</summary>
     public RaceRegistry Current => _current;
+
+    /// <summary>The other mods whose scripts did nothing but register races and families at the last load that succeeded, in list order:
+    /// the engine's Lua host need not run them (design/registry.md 8).</summary>
+    public IReadOnlyList<string> OnlyRegister => _onlyRegister;
+
+    /// <summary>
+    /// Names those mods among the scripts that this mod replaces. The engine's Lua host then leaves them out, and with no other script mod
+    /// enabled it does not start, which spares every tick its copy of the world (design/registry.md 8; answer 107). The engine reads the
+    /// list once, after every code mod's <c>Initialize</c>, so only a call from there is in time.
+    /// </summary>
+    /// <param name="replaced">The manifest's list. Its type does not promise that it can be changed: when it cannot, only speed is lost.</param>
+    public static void LeaveOut(IReadOnlyList<string> replaced, IReadOnlyList<string> names, Action<string> log)
+    {
+        if (names.Count == 0) return;
+
+        if (replaced is not List<string> list)
+        {
+            log("[cok] registry: the engine's list of replaced scripts cannot be changed; its Lua host runs");
+            return;
+        }
+
+        list.AddRange(names.Except(list, StringComparer.Ordinal).ToList());
+    }
 
     /// <summary>
     /// The enabled mods as the engine lists them (2.2, items 1 and 2): the names of the enabled list in its order, which follows
@@ -102,14 +130,17 @@ public sealed class RegistryLoader
             _log("[CKRace] core 0.3 loaded (schema 1)");
 
             var unreadable = new List<RegistryProblem>();
-            List<RegistryFile> files = Find(testFolder, unreadable);
-            RaceRegistry now = Resolve(files, unreadable, _current.Generation + 1);
+            var scripts = new List<PluginScript>();
+            List<RegistryFile> files = Find(testFolder, unreadable, scripts);
+            RaceRegistry now = Resolve(files, unreadable, _current.Generation + 1, out IReadOnlyList<string?> more);
+            List<string> onlyRegister = Judge(scripts, more);
             _log(string.Create(CultureInfo.InvariantCulture,
                 $"[cok] registry: {now.Order.Count} race(s), {now.Families.Count} {(now.Families.Count == 1 ? "family" : "families")}, "
                 + $"{files.Count} file(s) read, {files.Count(f => !f.Origin.Builtin)} of other mods, {watch.ElapsedMilliseconds} ms"));
 
             // Published last: if the line above cannot be written, the result that is kept is the one the log says is kept.
             _current = now;
+            _onlyRegister = onlyRegister;
             return true;
         }
         catch (Exception e)
@@ -128,9 +159,31 @@ public sealed class RegistryLoader
         }
     }
 
+    /// <summary>
+    /// Which mods did nothing but register (design/registry.md 8): those of which every script did nothing else. One line names them all; every
+    /// other mod with scripts gets a line of its own, which tells the first script that did more. A reload says it again, although the engine
+    /// has read its list by then (2.8).
+    /// Choice: the lines stand before the registry's last line, so that one stays the last (9.2).
+    /// </summary>
+    private List<string> Judge(List<PluginScript> scripts, IReadOnlyList<string?> more)
+    {
+        List<string> only = [], left = [];
+        foreach (IGrouping<string, PluginScript> mod in scripts.GroupBy(s => s.Mod, StringComparer.Ordinal))
+        {
+            var first = mod.Select(s => (s.File, Why: s.Place is int place ? more[place] : s.Why)).FirstOrDefault(s => s.Why is not null);
+            if (first.Why is null) only.Add(mod.Key);
+            else left.Add($"[cok] registry: {mod.Key} is left to the engine's Lua host: {first.File} {OneLine(first.Why)}");
+        }
+
+        if (only.Count > 0) _log($"[cok] registry: the engine's Lua host is not needed for: {string.Join(", ", only)}");
+        foreach (string line in left) _log(line);
+
+        return only;
+    }
+
     // ---- which files are evaluated (2.2, 2.3) -----------------------------------------------------------------------------------
 
-    private List<RegistryFile> Find(string? testFolder, List<RegistryProblem> unreadable)
+    private List<RegistryFile> Find(string? testFolder, List<RegistryProblem> unreadable, List<PluginScript> scripts)
     {
         var files = new List<RegistryFile>();
 
@@ -172,13 +225,15 @@ public sealed class RegistryLoader
             catch (Exception e)
             {
                 _log($"[CKRace] {mod.Name}/scripts/init could not be listed: {OneLine(e.Message)}");
+                scripts.Add(new PluginScript(mod.Name, "scripts/init", null, "could not be listed"));
                 continue;
             }
 
             foreach (string path in paths)
             {
                 string name = Path.GetFileName(path);
-                Take(new FileOrigin(mod.Name, name, false), $"{mod.Name}/scripts/init/{name}", mod.Folder, path, files, unreadable, anyText: false);
+                string? why = Take(new FileOrigin(mod.Name, name, false), $"{mod.Name}/scripts/init/{name}", mod.Folder, path, files, unreadable, anyText: false);
+                scripts.Add(new PluginScript(mod.Name, name, why is null ? files.Count - 1 : null, why));
             }
         }
 
@@ -193,8 +248,9 @@ public sealed class RegistryLoader
 
     private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
-    /// <summary>Reads one file. A plugin's is evaluated only if its text names a registry table: the file name plays no part.</summary>
-    private void Take(FileOrigin origin, string chunk, string modFolder, string path, List<RegistryFile> files,
+    /// <summary>Reads one file. A plugin's is evaluated only if its text names a registry table: the file name plays no part. Null when it
+    /// will be evaluated, otherwise why not.</summary>
+    private string? Take(FileOrigin origin, string chunk, string modFolder, string path, List<RegistryFile> files,
         List<RegistryProblem> unreadable, bool anyText)
     {
         string text;
@@ -207,11 +263,13 @@ public sealed class RegistryLoader
             string line = $"{chunk} could not be read: {OneLine(e.Message)}";
             _log("[CKRace] " + line);
             unreadable.Add(new RegistryProblem(origin, line, true));
-            return;
+            return "could not be read";
         }
 
-        if (anyText || Registries.Any(name => text.Contains(name, StringComparison.Ordinal)))
-            files.Add(new RegistryFile(origin, chunk, modFolder, text));
+        if (!anyText && !Registries.Any(name => text.Contains(name, StringComparison.Ordinal))) return "names no registry";
+
+        files.Add(new RegistryFile(origin, chunk, modFolder, text));
+        return null;
     }
 
     // ---- run, read back, resolve, check (2.5 to 2.7, 4, 5, 4.6) -----------------------------------------------------------------
@@ -219,9 +277,10 @@ public sealed class RegistryLoader
     /// <summary>Everything that touches the engine's Lua assembly stands behind this call and is never inlined into
     /// <see cref="Load"/>: a member that a release took away then throws here, inside the <c>try</c> of the load (section 8).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private RaceRegistry Resolve(List<RegistryFile> files, List<RegistryProblem> unreadable, int generation)
+    private RaceRegistry Resolve(List<RegistryFile> files, List<RegistryProblem> unreadable, int generation, out IReadOnlyList<string?> more)
     {
         LuaRunResult run = LuaRunner.Run(files, _log);
+        more = run.More;
         var dataProblems = new List<RegistryProblem>();
 
         // In this order (design/registry.md 4): the races with their check against the data, which is step 9 of the resolve, then
@@ -250,18 +309,29 @@ public sealed class RegistryLoader
         {
             FileOrigin origin = races.Origins[race.Key];
 
-            void Miss(string field, string id, string type, bool? stops, bool births = false)
+            void Fault(string what, bool? stops, bool births = false)
             {
-                // Choice: the field as the file writes it, the type in small letters ("is not a race record").
-                string line = $"race '{race.Key}' check: {field} '{id}' is not a {type} record in the loaded data";
+                string line = $"race '{race.Key}' check: {what}";
                 lines.Add(line);
                 _log("[CKRace] " + line);
                 if (stops is bool counts) problems.Add(new RegistryProblem(origin, line, counts, FromStage2: counts && births));
             }
 
+            // Choice: the field as the file writes it, the type in small letters ("is not a race record").
+            void Miss(string field, string id, string type, bool? stops, bool births = false) =>
+                Fault($"{field} '{id}' is not a {type} record in the loaded data", stops, births);
+
             // Nobody of a race that is not there exists, so a missing adult race stops something only for a race that swaps.
             if (!Is(race.AdultRaceId, FcsRecordType.Race)) Miss("adultRaceID", race.AdultRaceId, "race", race.Growth.SwapOnMaturity);
             if (!Is(race.ChildRaceId, FcsRecordType.Race)) Miss("childRaceID", race.ChildRaceId, "race", true);
+            else if (_data(race.ChildRaceId) is { Carriable: false })
+            {
+                // Such a race has no infants, and that is told like a missing newborn template (V78 l; design/childhood.md 4.12 l).
+                // Choice: the words of the line; and it counts for the notice only when children of this race can be born, by the rule
+                // for the template, because in a race that only grows nothing is lost.
+                Fault($"childRaceID '{race.ChildRaceId}' is not carriable in the loaded data: a newborn of this race is never a carried infant, "
+                    + "it joins at its birth", ChildrenAreBorn(race, races.Order), births: true);
+            }
 
             // Logged and no problem: a file may name a race of a mod the player does not have.
             foreach (string other in race.CrossWith)
@@ -270,7 +340,7 @@ public sealed class RegistryLoader
             }
 
             if (race.TemplateId is { } template && !Is(template, FcsRecordType.Character))
-                Miss("templateID", template, "character", TemplateStops(race, template, races.Order), births: true);
+                Miss("templateID", template, "character", ChildrenAreBorn(race, races.Order), births: true);
 
             foreach ((string child, string adult) in race.Growth.HeadMap)
             {
@@ -282,14 +352,17 @@ public sealed class RegistryLoader
     }
 
     /// <summary>
-    /// Whether a missing newborn template stops births ("When a template is needed", 4.6): (i) the race bears children of its own
-    /// race: its adult race record is there, has both sexes, and the race names no offspringRace; or (ii) another race whose own
-    /// adult race record is there and has both sexes names it by a valid offspringRace. Under (i) alone the placeholder of the
-    /// authors' template files does not count: such a file can be a growth-only race of one sex whose author set no mark.
+    /// Whether births bring children of this race, so that a missing newborn template stops them ("When a template is needed", 4.6):
+    /// (i) the race bears children of its own race: its adult race record is there, has both sexes, and the race names no
+    /// offspringRace; or (ii) another race whose own adult race record is there and has both sexes names it by a valid offspringRace.
+    /// Under (i) alone the placeholder of the authors' template files does not count: such a file can be a growth-only race of one
+    /// sex whose author set no mark.
     /// </summary>
-    private bool TemplateStops(RaceEntry race, string template, IReadOnlyList<RaceEntry> all)
+    private bool ChildrenAreBorn(RaceEntry race, IReadOnlyList<RaceEntry> all)
     {
-        // A race with an offspringRace has no template here (RaceEntry.TemplateId is null), so this race is a spawning one.
+        // A race with an offspringRace has no template here: its mothers bear another race's children.
+        if (race.TemplateId is not { } template) return false;
+
         bool named = all.Any(other => other.OffspringRace == race.Key && BothSexes(other.AdultRaceId));
         bool own = BothSexes(race.AdultRaceId);
 

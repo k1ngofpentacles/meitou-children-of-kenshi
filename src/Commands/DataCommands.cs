@@ -25,9 +25,8 @@ internal static class DataCommands
     private static readonly string[] AdultRaces = ["17-gamedata.quack", "18019-gamedata.base", "5276-chareditor.mod"];
 
     /// <summary>
-    /// The fixes in the order of 4.2, each with the test of 10.3. A record that is not there does not hold its fix. F8 was deleted.
-    /// F14 (no surgery for a growing child) is not in the recipe yet and is left out, so that <c>fixes=ok</c> can hold (10.3; the
-    /// open question AP-17): the unit that builds it adds its line at the end.
+    /// The fixes in the order of 4.2, each with the test of 10.3. A record that is not there does not hold its fix. F8 was deleted
+    /// and F14 withdrawn (4.2a); neither label is used again.
     /// </summary>
     private static readonly (string Id, Func<GameDatabase, bool> Holds)[] Fixes =
     [
@@ -46,6 +45,7 @@ internal static class DataCommands
         ("F11", static db => Dropped(db, "5008185", "5008296") && Dropped(db, "5008114", "5008297") && Dropped(db, "5008299", "5008300")),
         ("F12", static db => HeardByAllies(db, "5008314", "5008166") && HeardByAllies(db, "5008313", "5008170")),
         ("F13", static db => AdultRaces.All(race => Lists(db, "17" + Bl, "my subrace", race))),
+        ("F15", static db => OwnGoal(db, "6" + Own, Codes.FlightGoal) && OwnGoal(db, "7" + Own, Codes.GuardGoal)),
     ];
 
     internal static void Add(CommandTable table) =>
@@ -89,8 +89,8 @@ internal static class DataCommands
     /// <summary>
     /// A blueprint the engine made for a piece of gear after the merge (<c>GameDatabase.AddGearBlueprints</c>): it gets the gear's file
     /// as its own, though no file holds it.
-    /// Choice: such records are not counted, so that the numbers are those of the data file and of <c>mt data</c> (1,500, 1,311 and
-    /// 189 in 3.6 and 10.5). By the wording of 10.3 alone, every record of that <c>DefinedBy</c>, there would be 1,314 new ones.
+    /// Choice: such records are not counted, so that the numbers are those of the data file and of <c>mt data</c> (1,503, 1,313 and
+    /// 190 in 3.6 and 10.5). By the wording of 10.3 alone, every record of that <c>DefinedBy</c>, there would be 1,316 new ones.
     /// </summary>
     private static bool IsMadeBlueprint(GameDatabase data, GameRecord record) =>
         record.Type == FcsRecordType.Research && record.GetBool("blueprint only") && record.StringId.EndsWith(MadeBlueprint, StringComparison.Ordinal)
@@ -139,4 +139,10 @@ internal static class DataCommands
 
     private static bool HeardByAllies(GameDatabase db, string package, string dialogue) =>
         Entry(db, package + Cok, "dialogs", dialogue + Cok) == new ReferenceValues(3, 67, 0);
+
+    /// <summary>One of the two goals of the mod's own (F15): the player's faction lists it with the weight 1 (the second number, in
+    /// hundredths), and its record has our number and stands in class 3.</summary>
+    private static bool OwnGoal(GameDatabase db, string id, int number) =>
+        Entry(db, "204-gamedata.base", "AI Goals", id) == new ReferenceValues(0, 100, 0)
+        && db.Find(id) is { } task && task.GetInt("enum") == number && task.GetInt("classification") == 3;
 }

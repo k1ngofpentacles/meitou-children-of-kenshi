@@ -174,7 +174,9 @@ public sealed class SettingsStore(Action<string> log)
             FertilityLines = _lists.FertilityLines ?? ShippedLists.FertilityLines,
             ConceptionLines = _lists.ConceptionLines ?? ShippedLists.ConceptionLines,
             ExplicitLines = _lists.ExplicitLines ?? ShippedLists.ExplicitLines,
+            HungryLines = _lists.HungryLines ?? ShippedLists.HungryLines,
             GrowthPace = _lists.GrowthPace,
+            NewbornHair = ShippedLists.NewbornHair.SetItems(_lists.NewbornHair),   // each heading by itself: a race and sex without one keeps the shipped list
         };
         if (_typed.Count + _imported.Count > 0)
         {

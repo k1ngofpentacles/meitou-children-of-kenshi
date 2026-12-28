@@ -5,8 +5,11 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Save;
 using Meitou.Modding;
 using Meitou.Simulation;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 using Meitou.Simulation.Scripting;
@@ -20,9 +23,9 @@ namespace MeitouChildrenOfKenshi;
 /// adapter between the engine and <see cref="CokWorld"/>, which holds the rules: this class reads the engine's world, that one
 /// never does. The factory makes one system and one world object for each engine world.
 /// </summary>
-public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharacterDeathObserver, ICharacterRemovedObserver,
-    IRecruitObserver, ICharacterLoadedObserver, IRelationChangeObserver, ITownSwitchObserver, IPausedCommandHandler, ICommandWorld, IPeopleWorld, IGrowthWorld, ILookWorld, IImportWorld,
-    ISnapshotSource
+public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRateFilter, ICharacterDeathObserver, ICharacterRemovedObserver, IRecruitObserver,
+    ICharacterLoadedObserver, IRelationChangeObserver, ITownSwitchObserver, IOffscreenFightRule, IPausedCommandHandler, ICommandWorld, IPeopleWorld, IGrowthWorld, ILookWorld,
+    IImportWorld, ISnapshotSource, IInventoryAccessFilter, IOrderTaker, IChooserOwner, IGoalDesireFilter, ICarryObserver
 {
     /// <summary>The name of the save entry. Neither it nor the mod's id may ever change: either change orphans every save.</summary>
     public const string Name = "state";
@@ -49,6 +52,12 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         Cok.LookEngine = this;
         Cok.ImportEngine = this;
         Cok.ContentEngine = new ContentWorld(() => _world, data);
+        Cok.FurnitureEngine = new FurnitureWorld(() => _world, data);
+        Cok.SquadEngine = new SquadWorld(() => _world, data);
+        Cok.HungerEngine = new HungerWorld(() => _world);
+        Cok.NpcEngine = new NpcWorld(() => _world, data);
+        Cok.InfantEngine = new InfantWorld(() => _world);
+        Cok.ScreenEngine = new ScreenWorld(() => _world);
         _residents = () => _world is { } world ? Residents(world) : [];
         _inWorld = InWorld;
         _deadBody = DeadBody;
@@ -103,6 +112,49 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
 
     public object? Publish(World world) => Cok.View;
 
+    // ---- INeedRateFilter: asked for every character at every step of its body, on any thread, and for the panel ----
+
+    /// <summary>The pace of an infant's hunger, and that of a woman who nurses (design/childhood.md 4.12 g).</summary>
+    public float Rate(World world, in NeedRateAsk ask) => ask.Kind == NeedKind.Hunger ? Cok.Hunger.Rate(ask.Character, ask.Rate) : ask.Rate;
+
+    // ---- IInventoryAccessFilter: asked for the menu and the loot of any character, on any thread, so it reads the character alone ----
+
+    /// <summary>The inventory of an infant is kept shut for the player's characters (design/conception.md 3.8, step 13b), by the bundle key,
+    /// and so in every state of the mod; it opens when the joining takes the key off.</summary>
+    public InventoryAccess Access(World world, in InventoryAccessAsk ask)
+    {
+        int slot = ask.Target.Slot;
+        return slot >= 0 && slot < world.Characters.HighWater && world.Characters.Cold(slot) is { } cold && Bundle.IsOn(RecordOf(cold)) ? ask.Access with { Open = false } : ask.Access;
+    }
+
+    // ---- IOrderTaker: the commands of a tick, and of a paused frame, before any system sees them ----
+
+    public IReadOnlyList<SimCommand> Take(World world, IReadOnlyList<SimCommand> commands)
+    {
+        Bind(world);
+        try
+        {
+            return Cok.Carry.Take(commands);
+        }
+        catch (Exception e)
+        {
+            // The engine would stop the whole system for this world.
+            Cok.Failed("the orders about an infant", e);
+            return commands;
+        }
+    }
+
+    // ---- IChooserOwner, IGoalDesireFilter: asked for every job and goal of everybody, on any thread ----
+
+    public void Register(ChooserRegistry chooser)
+    {
+        chooser.DesireFilter(this);
+        Cok.Danger.Register(chooser);
+    }
+
+    /// <summary>0: the job is passed over, and the next one of the list is tried; a goal is not wanted.</summary>
+    public float Desire(World world, in GoalDesireAsk ask) => Cok.Carry.PassedOver(world, ask) || Cok.Danger.PassedOver(world, ask) ? 0 : ask.Desire;
+
     // ---- IWorldReady ----
 
     public void Ready(World world, bool fromSave)
@@ -111,6 +163,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         _newGame = world.Start.Kind == WorldStartKind.NewGame && !fromSave;
         Cok.Ready(world.Start.Kind, fromSave, world.GameHours, _inWorld, _deadBody);
         EditorLook.World = Cok;
+        Cok.Host.Editor.World = Cok;
     }
 
     // ---- ITickSystem ----
@@ -160,6 +213,14 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         _post = world.Post;
         Cok.ProfilePart = world.Profile.Part;
         Cok.HandOvers.Bind(world, _data);
+        Cok.Eligibility.Bind(world, _data);
+        Cok.Conception.Bind(world);
+        Cok.Birth.Bind(world, _data);
+        Cok.Outside.Bind(world, _data);
+        Cok.Carry.Bind(world);
+        Cok.Danger.Bind(world);
+        Cok.Infant.Joining.Bind(world, _data);
+        Cok.Keep.Bind(world);
     }
 
     // ---- ICommandWorld: asked in Inputs and SlowWorld only, where Next is the current state (also in the paused step, which
@@ -200,6 +261,11 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
     // Read, never given: a command that only shows something must not give a character a lasting id.
     private static long? LastingOf(CharacterCold cold) => cold.LastingId.IsNone ? null : Ids.Of(cold.LastingId);
 
+    ParentValues? ICommandWorld.Parent(CharacterId id) =>
+        _world is { } world && !id.IsNone && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold
+            ? ParentValues.Read(Cok, cold)
+            : null;
+
     double ICommandWorld.GameHours => _world?.GameHours ?? 0;
 
     /// <summary>The rule of the engine's own rename (<c>CharacterEditing.Rename</c>, which is private): trimmed, cut to the longest
@@ -212,8 +278,9 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
             return "the character is not in the world";
         if (!cold.IsPlayer) return "the character is not the player's";
 
-        // What a portrait dropped on DRAG HERE TO DISMISS sends, deferred as the race command is.
-        world.Defer(new DismissCommand(id) { Tick = world.Tick + 1 });
+        // What a portrait dropped on DRAG HERE TO DISMISS sends, and queued as that queues it: a deferred command goes past the order taker,
+        // which has a say in a dismissal (design/childhood.md 4.12 e10).
+        Cok.Host.Enqueue(new DismissCommand(id) { Tick = Cok.Host.Tick });
         return null;
     }
 
@@ -304,6 +371,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         try
         {
             if (Lasting(world, death.Victim) is long lasting) Cok.QueueDeath(lasting);
+            if (IsPlayers(world, death.Victim)) Cok.QueueSquad();
         }
         catch (Exception e)
         {
@@ -322,10 +390,29 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         {
             // The notice comes before the slot is freed, so the id is still there.
             if (Lasting(world, removed.Character) is long lasting) Cok.QueueRemoved(lasting, removed.Dead);
+            if (IsPlayers(world, removed.Character)) Cok.QueueSquad();
         }
         catch (Exception e)
         {
             Cok.Failed("a removal", e);
+        }
+
+        if (started != 0) Cok.Perf.Observer(started);
+    }
+
+    /// <summary>Somebody has lifted or let go of somebody, told at the end of the tick.</summary>
+    public void CarryChanged(World world, in CarryChange change)
+    {
+        if (!Cok.ReadyTold) return;
+
+        long started = Cok.Perf.On ? Cok.Perf.Stamp() : 0;
+        try
+        {
+            Cok.Carry.Changed(change);
+        }
+        catch (Exception e)
+        {
+            Cok.Failed("a lift", e);
         }
 
         if (started != 0) Cok.Perf.Observer(started);
@@ -347,6 +434,16 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
                 Cok.KeptLooks.Queue(change.Character);
             }
             else if (Lasting(world, change.Character) is long lasting) Cok.Growth.Left(lasting);
+
+            // A met child of the world that is the player's now, or a child of the player's that is one of the world (design/npc.md 4.7).
+            Cok.NpcChildren.QueueMoved(change.Character, Lasting(world, change.Character), change.Joined);
+
+            // Joined or left: the list of women goes by what she is when the step looks.
+            Cok.Conception.Queue(change.Character);
+
+            // A parent with its infant on the arm (design/childhood.md 4.12 i).
+            if (change.Joined) Cok.Carry.NoteJoined(change.Character);
+            Cok.QueueSquad();
 
             // Under cok-trace growth: the observer that told growth of a character says so (review finding E7).
             if (Cok.Host.Trace.Contains("growth"))
@@ -401,6 +498,29 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         if (started != 0) Cok.Perf.Observer(started);
     }
 
+    /// <summary>Whether two hostile squads out of the loaded world fight (V211). Asked in the engine's own step, for each such pair in reach
+    /// of each other, every two seconds; the engine registers it because this class is a system of the world.</summary>
+    public OffscreenFightVerdict Judge(World world, Platoon first, Platoon second)
+    {
+        long started = Cok.Perf.On ? Cok.Perf.Stamp() : 0;
+        OffscreenFightVerdict verdict;
+        try
+        {
+            verdict = Cok.Keep.Judge(world, first, second);
+        }
+        catch (Exception e)
+        {
+            // A throw that reached the engine would switch the rule off for this world, and nobody would be protected any more.
+            // Choice: the fight that could not be judged goes as Meitou has it. Left out, an error that comes every time would end every
+            // fight in the world that nobody sees, strangers' too.
+            Cok.Failed("a fight nobody sees", e);
+            verdict = OffscreenFightVerdict.Fight;
+        }
+
+        if (started != 0) Cok.Perf.Observer(started);
+        return verdict;
+    }
+
     /// <summary>A character is in the table and ready to read: the residents after the world became ready, and everyone admitted
     /// later. Choice: only a character of a player's faction is queued here, which is row R2 asked early; the engine tells this for
     /// every character of the world, and the queue is hashed.</summary>
@@ -418,11 +538,16 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
                 Cok.Growth.Queue(notice.Character);
                 Cok.Importer.Queue(notice.Character);
                 Cok.KeptLooks.Queue(notice.Character);
+                Cok.Conception.Queue(notice.Character);
+                Cok.QueueSquad();
                 if (Cok.Host.Trace.Contains("growth")) Cok.Log($"growth: loaded told c:{notice.Character.Slot}.{notice.Character.Generation}");
             }
 
             // Everybody, the world's people too: an adult with a grown child's head is known by the head alone (design/faceskin.md 3.7).
             Cok.Looks.NoteLoaded(notice.Character);
+
+            // Everybody too: whether it is a child the player may meet is asked in the step (design/npc.md 4.5).
+            Cok.NpcChildren.Queue(notice.Character);
 
             // A recruiter of the quest: whether those handed over are still there is looked at a moment later (design/content.md 4.5).
             if (slot >= 0 && slot < table.HighWater && table.Cold(slot) is { } loaded) Cok.HandOvers.Loaded(notice.Character, loaded.RecordId, world.Tick);
@@ -466,7 +591,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
     private static readonly Func<HealthPart, bool> ReplacedIsRobotic = static part => part.Limb == LimbState.Replaced;
 
     /// <summary>The look record as the engine's own race command reads it (<c>ScriptCommands.cs</c>, <c>SetRace</c>).</summary>
-    private static FcsRecord? RecordOf(CharacterCold cold) => cold.Appearance?.Loadout?.Appearance.Record ?? cold.Appearance?.Body?.Record;
+    internal static FcsRecord? RecordOf(CharacterCold cold) => cold.Appearance?.Loadout?.Appearance.Record ?? cold.Appearance?.Body?.Record;
 
     CharacterId IGrowthWorld.Find(long lasting) => _world is { } world ? world.LastingIds.Find(Ids.To(lasting)) : CharacterId.None;
 
@@ -483,6 +608,8 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
             if (table.Next[slot].Alive && table.Cold(slot) is { IsPlayer: true }) into.Add(new CharacterId(slot, table.Next[slot].Generation));
         }
     }
+
+    ParentValues? IGrowthWorld.Parent(CharacterId id) => ((ICommandWorld)this).Parent(id);
 
     bool IGrowthWorld.IsRace(string raceId) => _data?.Db.Find(raceId) is { Type: FcsRecordType.Race };
 
@@ -511,6 +638,20 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         if (_world is { } world) world.Defer(new ScriptSetRace(id, raceId) { Tick = world.Tick + 1 });
     }
 
+    bool IGrowthWorld.Shaven(CharacterId id) =>
+        _world is { } world && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { Shaved: true };
+
+    bool IGrowthWorld.ShavenByRecord(string templateId) => _data?.Db.Find(templateId)?.GetBool("shaved") == true;
+
+    void IGrowthWorld.OrderHair(CharacterId id)
+    {
+        if (_world is not { } world) return;
+
+        var order = new Meitou.Simulation.Editing.InPlayEditorOpened([id]) { Tick = world.Tick + 1 };
+        Cok.Edits.Own(order);
+        world.Defer(order);
+    }
+
     bool IGrowthWorld.RaceListsHead(string raceId, bool female, string head) =>
         _data?.Db.Find(raceId) is { } race && race.GetReferences(female ? "heads female" : "heads male").Any(r => r.TargetStringId == head);
 
@@ -534,7 +675,11 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         FcsRecord? own = cold.OwnAppearance is { } hiddenLook ? hiddenLook.Loadout?.Appearance.Record ?? hiddenLook.Body?.Record : null;
         return new LookBody(id, LastingOf(cold), cold.Name, cold.Appearance?.Female ?? false, record,
             cold.Appearance is { } look ? LookSides.Of(look) : null, own, cold.HiddenSlots?.Count ?? 0,
-            cold.Race?.StringId ?? "", cold.DiedTick >= 0 || cold.Medical?.Dead == true, cold.Appearance?.Head, cold.Appearance?.Beard);
+            cold.Race?.StringId ?? "", cold.DiedTick >= 0 || cold.Medical?.Dead == true, cold.Appearance?.Head, cold.Appearance?.Beard,
+            cold.Appearance?.Hair ?? cold.Appearance?.HiddenHair)
+        {
+            Shown = cold.Appearance,
+        };
     }
 
     void ILookWorld.Loaded(List<CharacterId> into)
@@ -560,6 +705,12 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
     {
         if (_world is { } world && !id.IsNone && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold)
             LookLayers.ClearChild(cold);
+    }
+
+    void ILookWorld.SetBelly(CharacterId id, LayerState belly)
+    {
+        if (_world is { } world && !id.IsNone && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold)
+            LookLayers.SetBelly(cold, belly);
     }
 
     IReadOnlyList<(int Bulges, float Strength)> ILookWorld.LayersOf(CharacterId id) =>
@@ -588,10 +739,14 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
 
         FcsRecord? written = LookWriter.Apply(data, cold, edit, side, out refused);
 
-        // Whoever wrote it, the record is the last one this mod wrote for a tracked child: its own write is never taken for a
-        // player's edit (design/look.md 3.4).
-        if (written is not null && !cold.LastingId.IsNone && Cok.Children.TryGetValue(Ids.Of(cold.LastingId), out Child? child))
-            child.Model.Record = written;
+        // Whoever wrote it, the record is the last one this mod wrote for a tracked child, or for a woman whose pregnancy is drawn: its
+        // own write is never taken for a player's edit (design/look.md 3.4).
+        if (written is null || cold.LastingId.IsNone) return written;
+
+        long lasting = Ids.Of(cold.LastingId);
+        // Not for an infant, whose record is no look of the child model's.
+        if (Cok.Children.TryGetValue(lasting, out Child? child) && child.Phase != Phase.Infant) child.Model.Record = written;
+        if (Cok.Women.TryGetValue(lasting, out Cycle? woman) && woman.ShapeRecord is not null) woman.ShapeRecord = written;
         return written;
     }
 
@@ -639,6 +794,24 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
 
         // The engine's own command, deferred as the race command is; seat 0 is the host's player.
         world.Defer(new Meitou.Simulation.Items.SetSlotHidden(id, section, hide) { Tick = world.Tick + 1 });
+        return null;
+    }
+
+    HatHair? ILookWorld.HatHairOf(CharacterId id)
+    {
+        if (_world is not { } world || id.IsNone || !world.Characters.TryResolveNext(id, out int slot) || world.Characters.Cold(slot) is not { } cold)
+            return null;
+
+        CharacterAppearance? shown = cold.Appearance, own = cold.OwnAppearance;
+        return new HatHair(cold.HeadgearHair, shown?.HeadgearHair ?? HeadgearHairMode.Default, shown?.Hair is not null, own?.HeadgearHair, own?.Hair is not null);
+    }
+
+    string? ILookWorld.ChooseHatHair(CharacterId id, HeadgearHairMode choice)
+    {
+        if (_world is not { } world || id.IsNone || !world.Characters.TryResolveNext(id, out _)) return "the character is not in the world";
+
+        // As HideSlot above.
+        world.Defer(new Meitou.Simulation.Items.SetHeadgearHair(id, choice) { Tick = world.Tick + 1 });
         return null;
     }
 
@@ -718,6 +891,12 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, ICharac
         if (id.Slot < 0 || id.Slot >= table.HighWater || table.Cold(id.Slot) is not { } cold || cold.LastingId.IsNone) return null;
 
         return Ids.Of(cold.LastingId);
+    }
+
+    private static bool IsPlayers(World world, CharacterId id)
+    {
+        CharacterTable table = world.Characters;
+        return id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { IsPlayer: true };
     }
 
     private bool InWorld(long lasting) => _world is { } world && !world.LastingIds.Find(Ids.To(lasting)).IsNone;

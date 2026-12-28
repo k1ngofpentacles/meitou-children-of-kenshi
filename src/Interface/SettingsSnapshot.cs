@@ -12,7 +12,8 @@ public enum SettingKind { Number, Whole, Switch, Choice }
 /// One setting that has a value: a row of the table of design/interface.md 3.5.
 /// </summary>
 /// <param name="Property">The name in every design file, on the page and in the console.</param>
-/// <param name="OriginalKey">The key in the originals' config files; null for a setting that those files do not have.</param>
+/// <param name="OriginalKey">The key in the originals' config files; null for a setting that those files do not have. One key is not the
+/// originals': <c>infantStage</c> is the earlier patch's name for <see cref="SettingsSnapshot.CarriedInfant"/> (V137).</param>
 /// <param name="Min">NaN, like Max and Step, for a switch and a choice.</param>
 /// <param name="Default">The original's value, as an object of the property's own type.</param>
 /// <param name="Stage">The stage whose code reads it, and with which its control comes to the page.</param>
@@ -24,7 +25,8 @@ public sealed record SettingInfo(
     string Property, string? OriginalKey, SettingKind Kind, double Min, double Max, double Step, object Default, int Stage, bool OnPage,
     bool AlwaysUsable, Func<SettingsSnapshot, object> Get, Func<SettingsSnapshot, object, SettingsSnapshot> With);
 
-/// <summary>The four lists as the originals ship them (design/interface.md 3.6; the texts are in spec/bloodlines-conception.md 7.1).</summary>
+/// <summary>The four lists as the originals ship them (design/interface.md 3.6; the texts are in spec/bloodlines-conception.md 7.1), and the lines
+/// for a hungry infant (answer 202) and the hair styles of newborns (answer 285), which are the mod's own.</summary>
 public static class ShippedLists
 {
     /// <summary>The chance in the 1st, 2nd, 3rd ... hour a couple shares a bed; the last one repeats.</summary>
@@ -54,6 +56,78 @@ public static class ShippedLists
 
     /// <summary>Said only after a conception forced from the console.</summary>
     public static ImmutableArray<string> ExplicitLines { get; } = ["I'm with child.", "I'm pregnant."];
+
+    /// <summary>Said by whoever of the player's holds an infant that gets hungry (design/interface.md 3.11).</summary>
+    public static ImmutableArray<string> HungryLines { get; } =
+    [
+        "The little one is getting hungry.",
+        "This child needs to be fed.",
+        "Hush now... I know, you're hungry.",
+    ];
+
+    /// <summary>The hair styles of the child races below, in the order of the races' own list and of the numbers on the player's sheets: the id,
+    /// the name of its record, which is what the character editor shows, and whether a newborn boy and a newborn girl may have it, the
+    /// player's picks (answers 285, 305, 309, 315 and 317; V229 B and H): no bald, shaved or mohawk style, and only those that
+    /// <c>ChildHair</c> allows the sex. A new list file names them all (answer 286).</summary>
+    public static ImmutableArray<(string Id, string Name, bool Boys, bool Girls)> HairStyles { get; } =
+    [
+        ("2172-gamedata.base", "Bald", false, false),   // 1
+        ("2620-clothes_v2.mod", "Haircut01-hawk", false, false),   // 2
+        ("2621-clothes_v2.mod", "Haircut02-flat", true, false),   // 3
+        ("2622-clothes_v2.mod", "Haircut03-specialbrew", true, false),   // 4
+        ("2623-clothes_v2.mod", "Haircut05-70sAnime", true, false),   // 5
+        ("2624-clothes_v2.mod", "Haircut06- ponydreds", false, false),   // 6
+        ("2625-clothes_v2.mod", "Haircut07-millet", true, false),   // 7
+        ("2626-clothes_v2.mod", "Haircut09-merc", true, false),   // 8
+        ("2627-clothes_v2.mod", "Haircut10-oldman", true, false),   // 9
+        ("2628-clothes_v2.mod", "Haircut08-hobo", true, false),   // 10
+        ("2629-clothes_v2.mod", "Haircut04-foxshort", true, false),   // 11
+        ("2643-clothes_v2.mod", "Haircut11-slimy", false, false),   // 12
+        ("2644-clothes_v2.mod", "Haircut16-anime1", false, true),   // 13
+        ("2645-clothes_v2.mod", "Haircut17-longandcrappy", false, true),   // 14
+        ("2652-clothes_v2.mod", "Haircut15- roughpony2", false, true),   // 15
+        ("2653-clothes_v2.mod", "Haircut14-rough pony", false, true),   // 16
+        ("2654-clothes_v2.mod", "Haircut13-sidepony (male mesh broken)", false, true),   // 17
+        ("2655-clothes_v2.mod", "Haircut12-anime3", true, false),   // 18
+        ("2651-clothes_v2.mod", "Haircut23-short", true, false),   // 19
+        ("2646-clothes_v2.mod", "Haircut18", true, false),   // 20
+        ("2647-clothes_v2.mod", "Haircut19-elfish", true, false),   // 21
+        ("2648-clothes_v2.mod", "Haircut20-mop", false, true),   // 22
+        ("2649-clothes_v2.mod", "Haircut21-pony", false, true),   // 23
+        ("2650-clothes_v2.mod", "Haircut22- dreds", false, false),   // 24
+        ("5391-hair_fix_otto.mod", "Shave", false, false),   // 25
+        ("5394-hair_fix_otto.mod", "Tribal Shave", false, false),   // 26
+        ("5393-hair_fix_otto.mod", "Cool Shave", false, false),   // 27
+        ("59435-Ark Haircuts.mod", "ark_haircut01a", false, false),   // 28
+        ("59451-Ark Haircuts.mod", "ark_haircut01b", false, false),   // 29
+        ("59436-Ark Haircuts.mod", "ark_haircut02a", false, false),   // 30
+        ("59452-Ark Haircuts.mod", "ark_haircut02b", false, false),   // 31
+        ("59437-Ark Haircuts.mod", "ark_haircut03", false, true),   // 32
+        ("59439-Ark Haircuts.mod", "ark_haircut05", false, true),   // 33
+        ("59440-Ark Haircuts.mod", "ark_haircut06a", false, false),   // 34
+        ("59453-Ark Haircuts.mod", "ark_haircut06b", false, false),   // 35
+        ("59441-Ark Haircuts.mod", "ark_haircut07", false, false),   // 36
+        ("59442-Ark Haircuts.mod", "ark_haircut08", false, false),   // 37
+        ("59443-Ark Haircuts.mod", "ark_haircut09", false, true),   // 38
+        ("65830-rebirth.mod", "ark_haircut10", false, true),   // 39
+        ("65829-rebirth.mod", "ark_haircut10b", false, true),   // 40
+    ];
+
+    /// <summary>Whether a style is in the shipped list of one sex.</summary>
+    public static bool IsShipped((string Id, string Name, bool Boys, bool Girls) style, bool female) => female ? style.Girls : style.Boys;
+
+    /// <summary>The child races with a shipped list of hair styles, and the names that stand in a new list file.
+    /// Choice: none for the Shek child. Its race has one style, Bald, so the game's own roll gives the same.</summary>
+    public static ImmutableArray<(string Id, string Name)> HairRaces { get; } =
+        [("1535099-ChildrenOfKenshi.mod", "Greenlander Child"), ("1535459-ChildrenOfKenshi.mod", "Scorchlander Child")];
+
+    /// <summary>The shipped hair styles by child race and sex: the same two lists for each of <see cref="HairRaces"/>.</summary>
+    public static ImmutableDictionary<(string ChildRace, bool Female), ImmutableArray<string>> NewbornHair { get; } = HairRaces
+        .SelectMany(static race => new[] { (race.Id, Female: false), (race.Id, Female: true) })
+        .ToImmutableDictionary(static key => key, static key => HairStyles.Where(style => IsShipped(style, key.Female)).Select(static style => style.Id).ToImmutableArray(), HairKeys.Instance);
+
+    /// <summary>All fifteen spoken lines, which are in the mod's catalogues: a line of the player's own is in none.</summary>
+    public static ImmutableArray<string> Lines { get; } = [.. FertilityLines, .. ConceptionLines, .. ExplicitLines, .. HungryLines];
 }
 
 /// <summary>
@@ -77,6 +151,11 @@ public sealed record SettingsSnapshot
 
     // Early Childhood
     public double HoldDays { get; init; } = 35;
+
+    /// <summary>Whether a newborn is carried and fed before it joins its squad (V137; answer 238). For the birth alone, which reads it
+    /// once: an infant that is there runs its days to the end whatever this says.</summary>
+    public bool CarriedInfant { get; init; } = true;
+
     public double NewbornStatNerf { get; init; } = 0.5;
     public Curve NewbornStatCurve { get; init; } = Curve.Linear;
     public double FaceScatter { get; init; } = 0.4;
@@ -111,18 +190,25 @@ public sealed record SettingsSnapshot
     public bool NoticeMiscarried { get; init; } = true;
     public bool NoticeBorn { get; init; } = true;
     public bool NoticeBirthWaits { get; init; } = true;
+    public bool NoticeJoined { get; init; } = true;
+    public bool NoticeInfantDied { get; init; } = true;
     public bool NoticeReleased { get; init; } = true;
 
     // Voices
     public bool SilentChildHits { get; init; } = true;
     public int SilentUntilAge { get; init; } = 13;
 
+    // Those who left (answer 275)
+    public bool ProtectThoseWhoLeft { get; init; } = true;
+
+    // Other children (design/npc.md 4.8)
     public bool NpcChildren { get; init; } = true;
 
     public ImmutableArray<double> HourlyChance { get; init; } = ShippedLists.HourlyChance;
     public ImmutableArray<string> FertilityLines { get; init; } = ShippedLists.FertilityLines;
     public ImmutableArray<string> ConceptionLines { get; init; } = ShippedLists.ConceptionLines;
     public ImmutableArray<string> ExplicitLines { get; init; } = ShippedLists.ExplicitLines;
+    public ImmutableArray<string> HungryLines { get; init; } = ShippedLists.HungryLines;
 
     // Choice: whether a list is the shipped one is compared and not stored (design/interface.md 2.1, "bool flags"), so a flag cannot
     // disagree with its list; and lists.txt as the mod writes it holds the shipped texts, which must count as shipped after a reading.
@@ -130,14 +216,20 @@ public sealed record SettingsSnapshot
     public bool FertilityLinesShipped => FertilityLines.AsSpan().SequenceEqual(ShippedLists.FertilityLines.AsSpan());
     public bool ConceptionLinesShipped => ConceptionLines.AsSpan().SequenceEqual(ShippedLists.ConceptionLines.AsSpan());
     public bool ExplicitLinesShipped => ExplicitLines.AsSpan().SequenceEqual(ShippedLists.ExplicitLines.AsSpan());
+    public bool HungryLinesShipped => HungryLines.AsSpan().SequenceEqual(ShippedLists.HungryLines.AsSpan());
 
     /// <summary>The player's own list of single characters, by template id (design/interface.md 2.1 and 3.6): growth asks it before
     /// the race files. Empty as shipped; the list file's unit fills it from the heading <c>[growth pace]</c>.</summary>
     public ImmutableDictionary<string, GrowthOverride> GrowthPace { get; init; } = ImmutableDictionary<string, GrowthOverride>.Empty;
 
-    /// <summary>The newborn hair styles by child race and sex (answer 116). Empty until the list file's stage-2 part fills it.</summary>
-    public ImmutableDictionary<(string ChildRace, bool Female), ImmutableArray<string>> NewbornHair { get; init; } =
-        ImmutableDictionary<(string ChildRace, bool Female), ImmutableArray<string>>.Empty;
+    /// <summary>The newborn hair styles by child race and sex (answers 116 and 285): the shipped lists, and those of the list file in their place.
+    /// An entry with no id means the game's own roll, and so does a race and sex without an entry.</summary>
+    public ImmutableDictionary<(string ChildRace, bool Female), ImmutableArray<string>> NewbornHair { get; init; } = ShippedLists.NewbornHair;
+
+    /// <summary>Whether the list in force for this child race and sex is the shipped one; compared, as those above.</summary>
+    public bool NewbornHairShipped(string childRace, bool female) =>
+        NewbornHair.TryGetValue((childRace, female), out ImmutableArray<string> now) && ShippedLists.NewbornHair.TryGetValue((childRace, female), out ImmutableArray<string> shipped)
+        && now.AsSpan().SequenceEqual(shipped.AsSpan());
 
     /// <summary>
     /// The six growth values under the names of the stat groups, in the shape of <see cref="RaceEntry"/>'s own table, which goes before
@@ -172,7 +264,7 @@ public sealed record SettingsSnapshot
         // snapshots never give the same text by a line that moved from one list into the next.
         text.Append(HourlyChance.Length).Append(':');
         foreach (double chance in HourlyChance) text.Append(chance.ToString("R", CultureInfo.InvariantCulture)).Append(',');
-        foreach (ImmutableArray<string> lines in new[] { FertilityLines, ConceptionLines, ExplicitLines })
+        foreach (ImmutableArray<string> lines in new[] { FertilityLines, ConceptionLines, ExplicitLines, HungryLines })
         {
             text.Append('|').Append(lines.Length).Append(':');
             foreach (string line in lines) text.Append(line).Append('\n');
@@ -208,51 +300,56 @@ public sealed record SettingsSnapshot
         Number(nameof(StatPerception), "statEnd.perception", 0.01, 5, 0.01, 1, s => s.StatPerception, (s, v) => s with { StatPerception = v }, onPage: true),
         Number(nameof(FaceStrength), null, 0, 1.5, 0.05, 1, s => s.FaceStrength, (s, v) => s with { FaceStrength = v }, onPage: true),
 
-        Switch(nameof(FamilyFeatures), null, 2, s => s.FamilyFeatures, (s, v) => s with { FamilyFeatures = v }),
+        Switch(nameof(FamilyFeatures), null, 2, s => s.FamilyFeatures, (s, v) => s with { FamilyFeatures = v }, onPage: true),
 
-        Number(nameof(HoldDays), "holdDays", 0.01, 3650, 0.01, 2, s => s.HoldDays, (s, v) => s with { HoldDays = v }, alwaysUsable: true),
-        Number(nameof(NewbornStatNerf), "newbornStatNerf", 0.01, 1, 0.01, 2, s => s.NewbornStatNerf, (s, v) => s with { NewbornStatNerf = v }),
+        Number(nameof(HoldDays), "holdDays", 0.01, 3650, 0.01, 2, s => s.HoldDays, (s, v) => s with { HoldDays = v }, alwaysUsable: true, onPage: true),
+        Switch(nameof(CarriedInfant), "infantStage", 2, s => s.CarriedInfant, (s, v) => s with { CarriedInfant = v }, onPage: true),
+        Number(nameof(NewbornStatNerf), "newbornStatNerf", 0.01, 1, 0.01, 2, s => s.NewbornStatNerf, (s, v) => s with { NewbornStatNerf = v }, onPage: true),
         Info(nameof(NewbornStatCurve), "newbornStatNerfCurve", SettingKind.Choice, double.NaN, double.NaN, double.NaN, 2,
-            s => s.NewbornStatCurve, (s, v) => s with { NewbornStatCurve = (Curve)v }),
-        Number(nameof(FaceScatter), null, 0, 1.5, 0.05, 2, s => s.FaceScatter, (s, v) => s with { FaceScatter = v }),
+            s => s.NewbornStatCurve, (s, v) => s with { NewbornStatCurve = (Curve)v }, onPage: true),
+        Number(nameof(FaceScatter), null, 0, 1.5, 0.05, 2, s => s.FaceScatter, (s, v) => s with { FaceScatter = v }, onPage: true),
 
-        Switch(nameof(ShowFertility), null, 2, s => s.ShowFertility, (s, v) => s with { ShowFertility = v }),
-        Switch(nameof(AutomaticPregnancy), "automaticPregnancy", 2, s => s.AutomaticPregnancy, (s, v) => s with { AutomaticPregnancy = v }),
-        Number(nameof(CycleDays), "fertilityCycleDays", 0.01, 365, 0.01, 2, s => s.CycleDays, (s, v) => s with { CycleDays = v }),
-        Number(nameof(WindowDays), "fertilityWindowDays", 0.01, 365, 0.01, 2, s => s.WindowDays, (s, v) => s with { WindowDays = v }),
+        Switch(nameof(ShowFertility), null, 2, s => s.ShowFertility, (s, v) => s with { ShowFertility = v }, onPage: true),
+        Switch(nameof(AutomaticPregnancy), "automaticPregnancy", 2, s => s.AutomaticPregnancy, (s, v) => s with { AutomaticPregnancy = v }, onPage: true),
+        Number(nameof(CycleDays), "fertilityCycleDays", 0.01, 365, 0.01, 2, s => s.CycleDays, (s, v) => s with { CycleDays = v }, onPage: true),
+        Number(nameof(WindowDays), "fertilityWindowDays", 0.01, 365, 0.01, 2, s => s.WindowDays, (s, v) => s with { WindowDays = v }, onPage: true),
         // Choice: no original key for these two. 3.5 names constants of the script (maxChildrenPerMother, relatednessGenerations) in that
         // column; no config file holds them, and as keys the import would take them from a file whose own mod ignores them.
-        Whole(nameof(MaxChildren), null, 1, 12, 1, 2, s => s.MaxChildren, (s, v) => s with { MaxChildren = v }),
-        Whole(nameof(KinGenerations), null, 1, 4, 1, 2, s => s.KinGenerations, (s, v) => s with { KinGenerations = v }),
+        Whole(nameof(MaxChildren), null, 1, 12, 1, 2, s => s.MaxChildren, (s, v) => s with { MaxChildren = v }, onPage: true),
+        Whole(nameof(KinGenerations), null, 1, 4, 1, 2, s => s.KinGenerations, (s, v) => s with { KinGenerations = v }, onPage: true),
         Number(nameof(MiscarriageThreshold), "miscarriageThreshold", 0, 1, 0.01, 2,
-            s => s.MiscarriageThreshold, (s, v) => s with { MiscarriageThreshold = v }),
+            s => s.MiscarriageThreshold, (s, v) => s with { MiscarriageThreshold = v }, onPage: true),
 
-        Switch(nameof(SlowEnabled), "slowEnabled", 2, s => s.SlowEnabled, (s, v) => s with { SlowEnabled = v }),
-        Number(nameof(SlowStart), "slowStartFraction", 0, 0.99, 0.01, 2, s => s.SlowStart, (s, v) => s with { SlowStart = v }),
-        Number(nameof(SlowMin), "slowMinFactor", 0.1, 1, 0.01, 2, s => s.SlowMin, (s, v) => s with { SlowMin = v }),
-        Number(nameof(SlowRecovery), "slowRecoveryHours", 0.01, 720, 0.01, 2, s => s.SlowRecovery, (s, v) => s with { SlowRecovery = v }),
+        Switch(nameof(SlowEnabled), "slowEnabled", 2, s => s.SlowEnabled, (s, v) => s with { SlowEnabled = v }, onPage: true),
+        Number(nameof(SlowStart), "slowStartFraction", 0, 0.99, 0.01, 2, s => s.SlowStart, (s, v) => s with { SlowStart = v }, onPage: true),
+        Number(nameof(SlowMin), "slowMinFactor", 0.1, 1, 0.01, 2, s => s.SlowMin, (s, v) => s with { SlowMin = v }, onPage: true),
+        Number(nameof(SlowRecovery), "slowRecoveryHours", 0.01, 720, 0.01, 2, s => s.SlowRecovery, (s, v) => s with { SlowRecovery = v }, onPage: true),
 
-        Switch(nameof(BirthEffects), "birthEffectsEnabled", 2, s => s.BirthEffects, (s, v) => s with { BirthEffects = v }),
-        Number(nameof(BirthBlood), "birthBloodFraction", 0.1, 1, 0.01, 2, s => s.BirthBlood, (s, v) => s with { BirthBlood = v }, alwaysUsable: true),
+        Switch(nameof(BirthEffects), "birthEffectsEnabled", 2, s => s.BirthEffects, (s, v) => s with { BirthEffects = v }, onPage: true),
+        Number(nameof(BirthBlood), "birthBloodFraction", 0.1, 1, 0.01, 2, s => s.BirthBlood, (s, v) => s with { BirthBlood = v }, alwaysUsable: true, onPage: true),
         Number(nameof(MotherKnockoutSeconds), "birthMotherKnockoutSeconds", 0, 100000, 1, 2,
-            s => s.MotherKnockoutSeconds, (s, v) => s with { MotherKnockoutSeconds = v }, alwaysUsable: true),
+            s => s.MotherKnockoutSeconds, (s, v) => s with { MotherKnockoutSeconds = v }, alwaysUsable: true, onPage: true),
         Number(nameof(NewbornKnockoutSeconds), "birthNewbornKnockoutSeconds", 0, 100000, 1, 2,
-            s => s.NewbornKnockoutSeconds, (s, v) => s with { NewbornKnockoutSeconds = v }, alwaysUsable: true),
+            s => s.NewbornKnockoutSeconds, (s, v) => s with { NewbornKnockoutSeconds = v }, alwaysUsable: true, onPage: true),
 
-        Switch(nameof(BloodlineButton), "bloodlineTab", 2, s => s.BloodlineButton, (s, v) => s with { BloodlineButton = v }),
+        Switch(nameof(BloodlineButton), "bloodlineTab", 2, s => s.BloodlineButton, (s, v) => s with { BloodlineButton = v }, onPage: true),
 
         Switch(nameof(EventNotices), null, 1, s => s.EventNotices, (s, v) => s with { EventNotices = v }, onPage: true),
         Switch(nameof(NoticeMatured), null, 1, s => s.NoticeMatured, (s, v) => s with { NoticeMatured = v }, onPage: true),
-        Switch(nameof(NoticeConceived), null, 2, s => s.NoticeConceived, (s, v) => s with { NoticeConceived = v }),
-        Switch(nameof(NoticeMiscarried), null, 2, s => s.NoticeMiscarried, (s, v) => s with { NoticeMiscarried = v }),
-        Switch(nameof(NoticeBorn), null, 2, s => s.NoticeBorn, (s, v) => s with { NoticeBorn = v }),
-        Switch(nameof(NoticeBirthWaits), null, 2, s => s.NoticeBirthWaits, (s, v) => s with { NoticeBirthWaits = v }),
-        Switch(nameof(NoticeReleased), null, 2, s => s.NoticeReleased, (s, v) => s with { NoticeReleased = v }),
+        Switch(nameof(NoticeConceived), null, 2, s => s.NoticeConceived, (s, v) => s with { NoticeConceived = v }, onPage: true),
+        Switch(nameof(NoticeMiscarried), null, 2, s => s.NoticeMiscarried, (s, v) => s with { NoticeMiscarried = v }, onPage: true),
+        Switch(nameof(NoticeBorn), null, 2, s => s.NoticeBorn, (s, v) => s with { NoticeBorn = v }, onPage: true),
+        Switch(nameof(NoticeBirthWaits), null, 2, s => s.NoticeBirthWaits, (s, v) => s with { NoticeBirthWaits = v }, onPage: true),
+        Switch(nameof(NoticeJoined), null, 2, s => s.NoticeJoined, (s, v) => s with { NoticeJoined = v }, onPage: true),
+        Switch(nameof(NoticeInfantDied), null, 2, s => s.NoticeInfantDied, (s, v) => s with { NoticeInfantDied = v }, onPage: true),
+        Switch(nameof(NoticeReleased), null, 2, s => s.NoticeReleased, (s, v) => s with { NoticeReleased = v }, onPage: true),
 
         Switch(nameof(SilentChildHits), null, 1, s => s.SilentChildHits, (s, v) => s with { SilentChildHits = v }, onPage: true),
         Whole(nameof(SilentUntilAge), null, 3, 18, 1, 1, s => s.SilentUntilAge, (s, v) => s with { SilentUntilAge = v }, onPage: true),
 
-        Switch(nameof(NpcChildren), null, 3, s => s.NpcChildren, (s, v) => s with { NpcChildren = v }),
+        Switch(nameof(ProtectThoseWhoLeft), null, 1, s => s.ProtectThoseWhoLeft, (s, v) => s with { ProtectThoseWhoLeft = v }, onPage: true),
+
+        Switch(nameof(NpcChildren), null, 3, s => s.NpcChildren, (s, v) => s with { NpcChildren = v }, onPage: true),
     ];
 
     /// <summary>The setting of that name, or of that key of the originals' config files; null when there is none.
@@ -271,10 +368,41 @@ public sealed record SettingsSnapshot
         StatDexterity = page.StatDexterity,
         StatPerception = page.StatPerception,
         FaceStrength = page.FaceStrength,
+        FamilyFeatures = page.FamilyFeatures,
+        HoldDays = page.HoldDays,
+        CarriedInfant = page.CarriedInfant,
+        NewbornStatNerf = page.NewbornStatNerf,
+        NewbornStatCurve = page.NewbornStatCurve,
+        FaceScatter = page.FaceScatter,
+        ShowFertility = page.ShowFertility,
+        AutomaticPregnancy = page.AutomaticPregnancy,
+        CycleDays = page.CycleDays,
+        WindowDays = page.WindowDays,
+        MaxChildren = page.MaxChildren,
+        KinGenerations = page.KinGenerations,
+        MiscarriageThreshold = page.MiscarriageThreshold,
+        SlowEnabled = page.SlowEnabled,
+        SlowStart = page.SlowStart,
+        SlowMin = page.SlowMin,
+        SlowRecovery = page.SlowRecovery,
+        BirthEffects = page.BirthEffects,
+        BirthBlood = page.BirthBlood,
+        MotherKnockoutSeconds = page.MotherKnockoutSeconds,
+        NewbornKnockoutSeconds = page.NewbornKnockoutSeconds,
+        BloodlineButton = page.BloodlineButton,
         EventNotices = page.EventNotices,
         NoticeMatured = page.NoticeMatured,
+        NoticeConceived = page.NoticeConceived,
+        NoticeMiscarried = page.NoticeMiscarried,
+        NoticeBorn = page.NoticeBorn,
+        NoticeBirthWaits = page.NoticeBirthWaits,
+        NoticeJoined = page.NoticeJoined,
+        NoticeInfantDied = page.NoticeInfantDied,
+        NoticeReleased = page.NoticeReleased,
         SilentChildHits = page.SilentChildHits,
         SilentUntilAge = page.SilentUntilAge,
+        ProtectThoseWhoLeft = page.ProtectThoseWhoLeft,
+        NpcChildren = page.NpcChildren,
     };
 
     /// <summary>
@@ -354,8 +482,8 @@ public sealed record SettingsSnapshot
         foreach ((string heading, ImmutableArray<string> lines) in new[]
             {
                 ("fertile window lines", ShippedLists.FertilityLines), ("conception lines", ShippedLists.ConceptionLines),
-                ("test conception lines", ShippedLists.ExplicitLines),
-            })
+                ("test conception lines", ShippedLists.ExplicitLines), ("hungry infant lines", ShippedLists.HungryLines),
+            }.Concat(ShippedLists.NewbornHair.Select(static list => (ListFile.HairHeading(list.Key.ChildRace, list.Key.Female), list.Value))))
         {
             if (lines.Length > 50) bad.Add($"{heading}: {lines.Length} lines, at most 50 are allowed");
             foreach (string line in lines)

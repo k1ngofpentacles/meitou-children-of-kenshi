@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using Meitou.Data.Fcs;
 
 namespace MeitouChildrenOfKenshi;
 
@@ -7,15 +8,14 @@ namespace MeitouChildrenOfKenshi;
 public sealed record StateWriteFaults(bool Newer = false, bool CorruptChildren = false);
 
 /// <summary>
-/// Tables to bytes (design/state.md 2.2, with the fields of decisions V73, V74, V90 and V123). The sections are filled first, collecting
-/// names, and the name table is then put in front. It reads the tables only and changes nothing: the state hash calls it too.
+/// Tables to bytes (design/state.md 2.2, with the fields of decisions V73, V74, V78 b, V90 and V123). The sections are filled first,
+/// collecting names, and the name table is then put in front. It reads the tables only and changes nothing: the state hash calls it too.
 /// Numbers are ordered ascending as the <c>int64</c> they are written as, texts ordinal.
 /// </summary>
 public static class StateWriter
 {
-    /// <summary>The order of the sections this build writes. <c>npc</c> stands between <c>genes</c> and <c>quest</c>; until its
-    /// area is built it is kept as bytes when a save has it.</summary>
-    public static readonly IReadOnlyList<string> Order = ["names", "people", "children", "women", "genes", "quest", "misc", "kept"];
+    /// <summary>The order of the sections this build writes.</summary>
+    public static readonly IReadOnlyList<string> Order = ["names", "people", "children", "women", "genes", "npc", "quest", "misc", "kept"];
 
     public static byte[] Write(StateTables tables, string modVersion, double savedDay, StateWriteFaults? faults = null)
     {
@@ -26,6 +26,7 @@ public static class StateWriter
             ["children"] = Section(tables, "children", w => Children(w, tables, names)),
             ["women"] = Section(tables, "women", w => Women(w, tables, names)),
             ["genes"] = Section(tables, "genes", w => GenesOf(w, tables, names)),
+            ["npc"] = Section(tables, "npc", w => Npc(w, tables, names)),
             ["quest"] = Section(tables, "quest", w => Quest(w, tables)),
             ["misc"] = Section(tables, "misc", w => Misc(w, tables)),
             ["kept"] = Section(tables, "kept", w => Kept(w, tables, names)),
@@ -46,7 +47,7 @@ public static class StateWriter
             sections.AddRange(tables.Unknown.Where(u => u.After == name).Select(u => new StateSection(u.Name, u.Payload)));
         }
 
-        var header = new StateHeader(StateStream.Format, faults?.Newer == true ? ushort.MaxValue : StateStream.Format, modVersion,
+        var header = new StateHeader(StateStream.Format, faults?.Newer == true ? ushort.MaxValue : StateStream.MinReader, modVersion,
             savedDay);
         return StateStream.Join(header, sections, faults?.CorruptChildren == true ? "children" : null);
     }
@@ -98,64 +99,74 @@ public static class StateWriter
         }
     }
 
+    /// <summary>A child with <see cref="Child.Npc"/> set is not among them: it is written in <c>npc</c>, so that none is written twice
+    /// (design/npc.md 2.2).</summary>
     private static void Children(BinaryWriter w, StateTables t, NameTable names)
     {
-        w.Write(t.Children.Count);
-        foreach (Child c in t.Children.Values.OrderBy(c => c.Lasting))
-        {
-            Rec(w, c.Tail, r =>
-            {
-                r.Write(c.Lasting);
-                r.Write((byte)c.Phase);
-                r.Write(c.TemplateId);
-                r.Write(c.RaceKey);
-                r.Write(c.Female);
-                Opt(r, c.HoldBornDay);
-                Opt(r, c.GrowthBornDay);
-                Opt(r, c.LastGrowthDay);
-                r.Write(c.DaysInForce);
-                Opt(r, c.GrowthDaysOverride);
-                Opt(r, (int?)c.RollKind);
-                r.Write(c.RollEntity);
-                r.Write(c.RollIndex);
-                NMap(r, names, c.Rule);
-                NMap(r, names, c.Start);
-                NMap(r, names, c.Target);
-                NMap(r, names, c.Goal);
-                NMap(r, names, c.Stats);
-                r.Write(c.HoldDaysInForce);
-                Opt(r, c.LastHoldDay);
-                Opt(r, c.HoldDaysOverride);
-                Opt(r, c.HoldStatMult);
-                Opt(r, c.ReleaseDay);
-                Opt(r, c.FollowStartProgress);
-                Opt(r, c.LastFollowDay);
-                NMap(r, names, c.FollowFrom);
-                NMap(r, names, c.StatBonus);
-                Opt3(r, c.Hair);
-                Opt3(r, c.Skin);
-                Set(r, FlagNames(c));
-                Rec(r, c.Model.Tail, m =>
-                {
-                    m.Write(c.Model.Age);
-                    m.Write(c.Model.HeldSeen);
-                    Opt(m, c.Model.GrowthR);
-                    Opt(m, c.Model.T0);
-                    m.Write(c.Model.HasDrawn);
-                    NMap(m, names, c.Model.Base);
-                    m.Write(c.Model.A0);
-                    m.Write(c.Model.P0);
-                    Opt(m, c.Model.HoldR);
-                    m.Write(c.Model.DrawnAge);
-                    m.Write(c.Model.PresetSeen);
-                });
-                FaceSkin(r, c);
-                r.Write((byte)c.GrownBy);
-                Opt(r, c.AdultHeadRoll);
-                r.Write(c.GrownEye);
-            });
-        }
+        Child[] own = [.. t.Children.Values.Where(c => c.Npc is null).OrderBy(c => c.Lasting)];
+        w.Write(own.Length);
+        foreach (Child c in own) ChildRecord(w, c, names);
     }
+
+    /// <summary>The child record of design/state.md 2.2, the same in the sections <c>children</c> and <c>npc</c>.</summary>
+    private static void ChildRecord(BinaryWriter w, Child c, NameTable names) => Rec(w, c.Tail, r =>
+    {
+        r.Write(c.Lasting);
+        r.Write((byte)c.Phase);
+        r.Write(c.TemplateId);
+        r.Write(c.RaceKey);
+        r.Write(c.Female);
+        Opt(r, c.HoldBornDay);
+        Opt(r, c.GrowthBornDay);
+        Opt(r, c.LastGrowthDay);
+        r.Write(c.DaysInForce);
+        Opt(r, c.GrowthDaysOverride);
+        Opt(r, (int?)c.RollKind);
+        r.Write(c.RollEntity);
+        r.Write(c.RollIndex);
+        NMap(r, names, c.Rule);
+        NMap(r, names, c.Start);
+        NMap(r, names, c.Target);
+        NMap(r, names, c.Goal);
+        NMap(r, names, c.Stats);
+        r.Write(c.HoldDaysInForce);
+        Opt(r, c.LastHoldDay);
+        Opt(r, c.HoldDaysOverride);
+        Opt(r, c.HoldStatMult);
+        Opt(r, c.ReleaseDay);
+        Opt(r, c.FollowStartProgress);
+        Opt(r, c.LastFollowDay);
+        NMap(r, names, c.FollowFrom);
+        NMap(r, names, c.StatBonus);
+        Opt3(r, c.Hair);
+        Opt3(r, c.Skin);
+        Set(r, FlagNames(c));
+        Rec(r, c.Model.Tail, m =>
+        {
+            m.Write(c.Model.Age);
+            m.Write(c.Model.HeldSeen);
+            Opt(m, c.Model.GrowthR);
+            Opt(m, c.Model.T0);
+            m.Write(c.Model.HasDrawn);
+            NMap(m, names, c.Model.Base);
+            m.Write(c.Model.A0);
+            m.Write(c.Model.P0);
+            Opt(m, c.Model.HoldR);
+            m.Write(c.Model.DrawnAge);
+            m.Write(c.Model.PresetSeen);
+        });
+        FaceSkin(r, c);
+        r.Write((byte)c.GrownBy);
+        Opt(r, c.AdultHeadRoll);
+        r.Write(c.GrownEye);
+        Opt3(r, c.BornHair);
+        Opt(r, c.InfantDay);
+        r.Write(c.InfantDaysInForce);
+        r.Write(c.InfantRest);
+        // The place of the kept look of builds that were never released; without one it was the same byte.
+        Opt(r, c.InfantName);
+        Opt(r, c.RangedOffFor);
+    });
 
     /// <summary>The names of the flags that are true, with those of a newer build that this one keeps.</summary>
     internal static SortedSet<string> FlagNames(Child c)
@@ -219,6 +230,9 @@ public static class StateWriter
                 r.Write(c.NoticedTrying);
                 r.Write(c.NoticedWaiting);
                 NMap(r, names, c.OwnShape);
+                Opt(r, c.NoRoomSince);
+                Opt(r, c.DiedAtStep);
+                r.Write(c.Outside);
             });
         }
     }
@@ -257,6 +271,39 @@ public static class StateWriter
             });
         }
     }
+
+    /// <summary>The section <c>npc</c> (design/npc.md 2.2): one record with the day of the pause, the met children of the world and the
+    /// strangers that have come of age.
+    /// Choice: it is always written, as <c>quest</c> is; without any of the three it is one record of nine zero bytes. design/state.md
+    /// 2.2 has "Before that stage the section is not written" and no text says what a build of the stage writes when there is nothing.
+    /// The other way is to write it only when it holds something.</summary>
+    private static void Npc(BinaryWriter w, StateTables t, NameTable names) => Rec(w, t.NpcTail, r =>
+    {
+        Opt(r, t.PausedDay);
+        Child[] met = [.. t.Children.Values.Where(c => c.Npc is not null).OrderBy(c => c.Lasting)];
+        r.Write(met.Length);
+        foreach (Child c in met)
+        {
+            NpcPart part = c.Npc!;
+            Rec(r, part.Tail, x =>
+            {
+                ChildRecord(x, c, names);
+                x.Write(part.MetDay);
+                x.Write(part.AppliedStep);
+                x.Write(part.Former);
+                x.Write(part.Shown);
+                x.Write(part.Pace);
+                Opt(x, part.AwaySince);
+            });
+        }
+
+        r.Write(t.NpcGrown.Count);
+        foreach ((long lasting, double day) in t.NpcGrown.OrderBy(g => g.Key))
+        {
+            r.Write(lasting);
+            r.Write(day);
+        }
+    });
 
     /// <summary>The section <c>quest</c> (design/content.md 2.1). Both lists in the order they have, not sorted: the order of the
     /// requests is part of what is saved.
@@ -423,6 +470,17 @@ public static class StateWriter
     {
         w.Write(items.Count);
         foreach (string item in items) w.Write(item);
+    }
+
+    /// <summary><c>map str V</c>: sorted by key, ordinal.</summary>
+    private static void Map<T>(BinaryWriter w, Dictionary<string, T> map, Action<BinaryWriter, T> value)
+    {
+        w.Write(map.Count);
+        foreach ((string key, T item) in map.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            w.Write(key);
+            value(w, item);
+        }
     }
 
     /// <summary><c>nmap</c>: sorted by the ordinal order of the text, not by the index.</summary>

@@ -13,7 +13,7 @@ internal static class TestCommands
 {
     /// <summary>The guarded internals a test can treat as missing (design/tests.md 3.8; _consistency.md 11.1 item 9, which drops
     /// <c>record</c> and <c>lua</c>).</summary>
-    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "maps", "editor", "skin", "christmas", "rejoin"];
+    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "hold", "maps", "editor", "editor-rows", "skin", AgeHair.HookName, "christmas", "rejoin", Cradle.HookName, InfantDanger.HookName, InfantDanger.GuardHook, OneArm.HookName, StoryCages.HookName];
 
     private static readonly string[] TraceAreas = ["growth", "dice", "import", "npc"];
 
@@ -69,9 +69,11 @@ internal static class TestCommands
             NeedsWorld = NoWorld,
         });
 
-        table.Add(new CommandSpec("cok-throw", "cok-throw <part>|ready|skin-variant|skin-mask",
+        table.Add(new CommandSpec("cok-throw", "cok-throw <part>|ready|skin-variant|skin-mask|birth-spawn|birth-ground|infant-begin",
             "the next run of that part of the step throws once (" + string.Join(", ", Perf.PartNames.Take((int)StepPart.Observers))
-            + "); ready: the next start of a world; skin-variant, skin-mask: the next file of that kind of the face skin cannot be made", CommandClass.T, Throw)
+            + "); ready: the next start of a world; skin-variant, skin-mask: the next file of that kind of the face skin cannot be made; "
+            + "birth-spawn: the next child is not made; birth-ground: the next search for ground at a birth finds none; "
+            + "infant-begin: the next infant is not begun at its birth, given twice not in the second try either", CommandClass.T, Throw)
         {
             // The request for the next Ready is kept by the host, because that Ready belongs to a world that does not exist yet.
             NeedsWorld = static words => words.Count == 0 || words[0] != "ready",
@@ -93,7 +95,7 @@ internal static class TestCommands
         table.Add(new CommandSpec("cok-name", "cok-name <who> <name>", "gives a character a name, as the game's own renaming does", CommandClass.T, call =>
         {
             // One stored value of a character: it acts at once, also in a pause (design/tests.md 2.2, rule 6).
-            CommandTarget who = call.Who(0);
+            CommandTarget who = call.WhoOfAll(0);
             call.Word(1);
             if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
 
@@ -102,9 +104,9 @@ internal static class TestCommands
             call.Line($"name {who.Label} = {name}");
         }));
 
-        // cok-dismiss and cok-recruit (design/tests.md 2.3): the engine's own orders, taken in the next tick. They are what tells
-        // the mod's observer of a join or a leaving.
-        table.Add(new CommandSpec("cok-dismiss", "cok-dismiss <who>", "sends the game's own order that dismisses a character from the player's faction, one tick later, for a test",
+        // cok-dismiss and cok-recruit (design/tests.md 2.3): the engine's own orders, a dismissal taken in the next tick or paused frame, a
+        // recruiting one tick later. They are what tells the mod's observer of a join or a leaving.
+        table.Add(new CommandSpec("cok-dismiss", "cok-dismiss <who>", "sends the game's own order that dismisses a character from the player's faction, as the player's hand does, for a test",
             CommandClass.T, call => Order(call, "dismiss", static (engine, id) => engine.Dismiss(id))));
 
         table.Add(new CommandSpec("cok-recruit", "cok-recruit <who>", "has a character join the player's faction and first squad by the game's own order, one tick later, for a test",
@@ -118,6 +120,15 @@ internal static class TestCommands
             // names cok-body among the noted ones without that difference, which it makes for cok-head ("with a head").
             StepOf = static words => words.Count > 1 && SliderWords(words).Change ? CommandStep.Step4 : CommandStep.AtOnce,
             Check = static call => SliderOf(call),
+        });
+
+        // Choice: a command of its own. A goal comes from parents, and no command links a child to any yet; cok-key only plants what an import reads.
+        table.Add(new CommandSpec("cok-goal", "cok-goal <who> <slider> <value>",
+            "gives a child an inherited grown value for one slider, as a family link does: it keeps its place in the race's range; for a test",
+            CommandClass.T, Goal)
+        {
+            StepOf = InStep4,
+            Check = static call => GoalOf(call),
         });
 
         table.Add(new CommandSpec("cok-colours", "cok-colours <who> <h> <s> <b> <r> <g> <b2>",
@@ -151,12 +162,20 @@ internal static class TestCommands
                 // A hook that runs on the engine's threads cannot read the host's set: it has its own flag.
                 if (name == BoneFactors.HookName) BoneFactors.TreatAsMissing();
                 if (name == ChestBake.HookName) ChestBake.TreatAsMissing();
+                if (name == LookHold.HookName) LookHold.TreatAsMissing();
                 if (name == SkinMaps.HookName) SkinMaps.TreatAsMissing();
                 if (name == EditorLook.HookName) EditorLook.TreatAsMissing();
+                if (name == StatsWindowHooks.HookName) call.Host.StatsWindow.TreatAsMissing();
                 if (name == ChildVoice.HookName) call.Host.Voice.TreatAsMissing();
+                if (name == ChildEditor.HookName) call.Host.Editor.TreatAsMissing();
                 if (name == FaceSkin.HookName) FaceSkin.TreatAsMissing();
+                if (name == AgeHair.HookName) AgeHair.TreatAsMissing();
                 if (name == ChristmasDress.HookName) call.Host.Christmas.TreatAsMissing();
                 if (name == HandOverStep.HookName) HandOverStep.TreatAsMissing(call.Host);
+                if (name == Cradle.HookName) call.Host.Cradle.TreatAsMissing();
+                if (name is InfantDanger.HookName or InfantDanger.GuardHook) InfantDanger.TurnOff(call.Host, name, "treated as missing by a test");
+                if (name == OneArm.HookName) OneArm.TreatAsMissing();
+                if (name == StoryCages.HookName) StoryCages.TreatAsMissing(call.Host);
                 call.Line($"hook {name}: treated as missing");
             })
         {
@@ -185,8 +204,8 @@ internal static class TestCommands
                 call.Line($"perf started ticks={world.Perf.Start(ticks)}");
                 break;
             case "report":
-                // npc counts met NPC children: that part is not built, so it is 0. queue is the looks that wait.
-                foreach (string line in world.Perf.Report(world.Children.Count, world.Women.Count, 0, world.Looks.Count)) call.Line(line);
+                // npc: the met children of the world, who are not among the children. queue is the looks that wait.
+                foreach (string line in world.Perf.Report(world.NpcChildren.OwnCount, world.Women.Count, world.NpcChildren.MetCount, world.Looks.Count)) call.Line(line);
                 break;
             default:
                 call.Fail("usage: " + call.Spec?.Usage);
@@ -206,6 +225,18 @@ internal static class TestCommands
             // The files are made away from the step, where nobody can read the host: the maker has its own flag.
             FaceSkin.FailNext(mask: part == "skin-mask");
         }
+        else if (part == "birth-spawn")
+        {
+            call.World.Birth.RefuseNext();
+        }
+        else if (part == "birth-ground")
+        {
+            call.World.Birth.NoGroundNext();
+        }
+        else if (part == "infant-begin")
+        {
+            call.World.Childhood.ThrowNextInfant();
+        }
         else
         {
             int index = Perf.PartNames.ToList().IndexOf(part);
@@ -221,18 +252,9 @@ internal static class TestCommands
     private static void Order(CommandCall call, string verb, Func<ICommandWorld, CharacterId, string?> order, bool anyone = false)
     {
         ICommandWorld engine = call.Engine ?? throw new CommandError(CommandTable.NotReadyError);
-        CommandTarget who;
-        try
-        {
-            who = call.Who(0);
-        }
-        // Choice: the one reader of <who> (design/tests.md 2.3) takes a name only from a player's faction, and the character
-        // cok-recruit is for is in none. A name the reader does not find is looked for among all characters, and has to be one's.
-        catch (CommandError) when (anyone && engine.Named(call.Word(0)) is [var named])
-        {
-            who = named;
-        }
 
+        // The character cok-recruit is for is in no player's faction.
+        CommandTarget who = anyone ? call.WhoOfAll(0) : call.Who(0);
         if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
 
         if (order(engine, who.Id) is { } reason) call.Fail(reason);
@@ -268,6 +290,19 @@ internal static class TestCommands
         if (engine.Write(body.Id, edit, body.Side ?? LookSide.Empty, out string? refused) is null) call.Fail($"look failed: '{body.Name}' {refused}");
     }
 
+    private static (string Slider, float Value) GoalOf(CommandCall call) =>
+        SliderOf(call) is (var slider, float value, _) ? (slider, value) : throw new CommandError("no number is given");
+
+    private static void Goal(CommandCall call)
+    {
+        CommandTarget who = call.Who(0);
+        (string slider, float value) = GoalOf(call);
+        if (who.Lasting is not long lasting || !call.World.Children.TryGetValue(lasting, out Child? child)) throw new CommandError($"{who.Label} is no child");
+
+        call.World.Growth.SetGoals(child, new Dictionary<string, float>(StringComparer.Ordinal) { [slider] = value });
+        call.Line($"goal {who.Name} {slider} = {F(value)} target={(child.Target.TryGetValue(slider, out float target) ? F(target) : TakeOut)}");
+    }
+
     private static void Body(CommandCall call)
     {
         (CommandTarget who, ILookWorld engine, LookBody body) = LookCommands.Target(call);
@@ -281,6 +316,7 @@ internal static class TestCommands
             return;
         }
 
+        call.RefuseInfant(who);
         WriteLook(call, engine, body, record =>
         {
             if (value is float set) record.Floats[slider] = set;
@@ -307,8 +343,9 @@ internal static class TestCommands
 
     private static void Colours(CommandCall call)
     {
-        (_, ILookWorld engine, LookBody body) = LookCommands.Target(call);
+        (CommandTarget who, ILookWorld engine, LookBody body) = LookCommands.Target(call);
         float[] n = ColourNumbers(call);
+        call.RefuseInfant(who);
         WriteLook(call, engine, body, record =>
         {
             (record.Floats["Hair Colour"], record.Floats["Hair Saturation"], record.Floats["Hair Brightness"]) = (n[0], n[1], n[2]);
@@ -329,6 +366,8 @@ internal static class TestCommands
             call.Line($"head {body.Name} = {(record.Strings.TryGetValue("head", out string? has) && has.Length > 0 ? has : TakeOut)}");
             return;
         }
+
+        call.RefuseInfant(who);
 
         // Choice: a head the race does not list for the sex is refused, as the game's editor offers none; design/tests.md 3.2 does not
         // say. The writer would take any text, and a mistyped id would then show only as a wrong picture.
@@ -351,6 +390,7 @@ internal static class TestCommands
     private static void Edit(CommandCall call)
     {
         (CommandTarget who, ILookWorld engine, LookBody before) = LookCommands.Target(call);
+        call.RefuseInfant(who);
         bool child = who.Lasting is long lasting && call.World.Children.ContainsKey(lasting);
         if (engine.Randomise(before.Id, Seed(call)) is { } reason) call.Fail(reason);
 

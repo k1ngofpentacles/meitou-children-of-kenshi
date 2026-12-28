@@ -45,6 +45,10 @@ public interface IGrowthWorld
     /// <summary>Adds the characters of a player's faction that are in the world, in slot order.</summary>
     void PlayerCharacters(List<CharacterId> into);
 
+    /// <summary>What the character would pass on if it were read as a parent now (<see cref="ParentValues.Read"/>), for a family link. Null
+    /// for one that is not in the world or has no look record.</summary>
+    ParentValues? Parent(CharacterId id);
+
     // ---- the race change (3.7) ----
 
     /// <summary>Whether the game's data has a record of type race under this id.</summary>
@@ -73,7 +77,19 @@ public interface IGrowthWorld
     /// <summary>The heads the engine would pick from for this character in that race, with their weights, in list order.</summary>
     IReadOnlyList<(string Head, double Weight)> HeadOptions(CharacterId id, string raceId);
 
-    // ---- cok-slave (design/conception.md 7.1) ----
+    // ---- the hair of a freed child (3.10) ----
+
+    /// <summary>Its head is shaven (<c>CharacterCold.Shaved</c>), which is also what cuts a Shek's horns.</summary>
+    bool Shaven(CharacterId id);
+
+    /// <summary>The character record with this id makes a shaven character: a Reaver Whelp, one of the Band of Bones.</summary>
+    bool ShavenByRecord(string templateId);
+
+    /// <summary>Orders for the next tick what the game's own editor orders when it opens on the character: the shave is gone and the look
+    /// is built again from the same record.</summary>
+    void OrderHair(CharacterId id);
+
+    // ---- the slave state (3.10; cok-slave, design/conception.md 7.1) ----
 
     /// <summary>The slave state (0 free, 1 slave, 2 escaped, 3 former slave), the name of the character that owns it, and the game
     /// hours of its stamp; null when the id names nobody.</summary>

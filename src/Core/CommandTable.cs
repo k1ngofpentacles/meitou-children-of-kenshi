@@ -73,9 +73,13 @@ public interface ICommandWorld
     /// length). Returns the name the character then has; null when the id names nobody or nothing is left of the name.</summary>
     string? Rename(CharacterId id, string name);
 
-    /// <summary>Orders the engine's own dismissal of a character from the player's faction, for the next tick (design/tests.md
-    /// 2.3, <c>cok-dismiss</c>). Returns the reason it could not, or null.</summary>
+    /// <summary>Orders the engine's own dismissal of a character from the player's faction, for the next tick or paused frame, as the
+    /// player's hand does (design/tests.md 2.3, <c>cok-dismiss</c>). Returns the reason it could not, or null.</summary>
     string? Dismiss(CharacterId id);
+
+    /// <summary>What the character would pass on if it were read as a parent now (<see cref="ParentValues.Read"/>). Null for one that is
+    /// not in the world or has no look record.</summary>
+    ParentValues? Parent(CharacterId id);
 
     /// <summary>Orders the engine's own debug recruitment for the next tick: the character joins the host player's faction and
     /// squad (<c>cok-recruit</c>). Returns the reason it could not, or null.</summary>
@@ -111,6 +115,10 @@ public sealed class CommandSpec(string verb, string usage, string help, CommandC
     /// <summary>For a noted command: run when it is noted, before <c>queued</c>, so that wrong words are an error of the command
     /// itself and not a line some ticks later. It changes nothing.</summary>
     public Action<CommandCall>? Check { get; init; }
+
+    /// <summary>For a command that tells what is on the screen: its lines, asked for on the host's thread, which is the one that draws
+    /// (design/tests.md 2.2, <c>cok-panel-text</c>). Null for every other one, which is queued.</summary>
+    public Func<CokHost, IEnumerable<string>>? OnHost { get; init; }
 }
 
 /// <summary>
@@ -147,6 +155,28 @@ public sealed class CommandTable
     {
         string? tag = words.Count > 0 && words[^1].Length > 1 && words[^1][0] == '@' ? words[^1][1..] : null;
         return new CokCommand(verb, [.. words.Take(tag is null ? words.Count : words.Count - 1)], tag) { Tick = tick };
+    }
+
+    /// <summary>What the console's callback does with a command that was typed: it is queued, and step 1 of the mod's system answers it. One that
+    /// tells what is on the screen is answered here, by the same rule of the tag, <c>done</c> and <c>error:</c>.</summary>
+    internal static void Give(CommandSpec spec, CokCommand command, CokHost host, Action<SimCommand> enqueue)
+    {
+        if (spec.OnHost is not { } lines)
+        {
+            enqueue(command);
+            return;
+        }
+
+        string tag = command.Tag is null ? "" : $"@{command.Tag} ";
+        try
+        {
+            foreach (string line in lines(host)) host.Log(tag + line);
+            if (command.Tag is not null) host.Log(tag + "done");
+        }
+        catch (Exception e)
+        {
+            host.Log($"{tag}error: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
+        }
     }
 
     /// <summary>The verb as an answer names it, without <c>cok-</c>.
@@ -302,6 +332,29 @@ public sealed class CommandCall(CokWorld world, CokCommand command, CommandSpec?
         }
 
         return found ?? throw new CommandError($"no character '{text}'");
+    }
+
+    /// <summary>
+    /// As <see cref="Who"/>, for a command whose character may be nobody of the player's.
+    /// Choice: the one reader of design/tests.md 2.3 takes a name only from a player's faction. A name it does not find is looked for
+    /// here among all living characters, and has to be one's; a scenario cannot know the id of such a one.
+    /// </summary>
+    public CommandTarget WhoOfAll(int index)
+    {
+        try
+        {
+            return Who(index);
+        }
+        catch (CommandError) when (Engine?.Named(Word(index)) is [_])
+        {
+            return Engine.Named(Word(index))[0];
+        }
+    }
+
+    /// <summary>For a command that writes a child's phase or look: an infant keeps both until it has joined (design/tests.md 2.2; V78 l).</summary>
+    public void RefuseInfant(CommandTarget who)
+    {
+        if (who.Lasting is long lasting && World.Children.TryGetValue(lasting, out Child? child) && child.Phase == Phase.Infant) Fail(Hold.InfantError);
     }
 
     private static CharacterId? EngineId(string text)

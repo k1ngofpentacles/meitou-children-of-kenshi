@@ -37,6 +37,10 @@ public sealed partial class Growth(CokWorld world)
     /// <summary>Set once by the system; null without a game, and growth then does nothing.</summary>
     public IGrowthWorld? Engine { get; set; }
 
+    /// <summary>The characters that wait to be considered, in their order. The net for newborns that no birth reported walks it before
+    /// growth does (design/childhood.md 4.2).</summary>
+    internal IReadOnlyList<CharacterId> Queued => _queue;
+
     /// <summary>How many characters wait to be considered.</summary>
     public int QueueCount => _queue.Count;
 
@@ -93,13 +97,9 @@ public sealed partial class Growth(CokWorld world)
         return Math.Min(days, double.MaxValue);
     }
 
-    /// <summary>The day one child's growth reads. A day is a day for every child of the player's; stage 3 gives a met child of the
-    /// world its own (design/npc.md 4.9), and every place that reads the day for one child reads it here.</summary>
-    public double DayFor(Child child)
-    {
-        _ = child;
-        return world.Clock.Day;
-    }
+    /// <summary>The day one child's growth reads. A day is a day for every child of the player's; a met child of the world has its
+    /// own while it is away (design/npc.md 4.9), and every place that reads the day for one child reads it here.</summary>
+    public double DayFor(Child child) => world.NpcChildren.DayFor(child);
 
     // ---- considering (3.2) -------------------------------------------------------------------------------------------------------
 
@@ -135,10 +135,16 @@ public sealed partial class Growth(CokWorld world)
         }
 
         RaceRegistry races = world.Races;
-        if (child is null && genes is null && races.ByNewbornTemplate(body.TemplateId) is not null && !world.Childhood.Offered(body.Lasting))
+        if (child is null && genes is null)
         {
-            stays = true;
-            return GrowthRow.R2b;
+            // An infant without its record is childhood's, which has made one by now or has given it up (V78 c 11, d).
+            if (body.Look?.ContainsKey(Bundle.Key) == true) return GrowthRow.R2b;
+
+            if (races.ByNewbornTemplate(body.TemplateId) is not null && !world.Childhood.Offered(body.Lasting))
+            {
+                stays = true;
+                return GrowthRow.R2b;
+            }
         }
 
         if (JustJoined(id))
@@ -157,7 +163,7 @@ public sealed partial class Growth(CokWorld world)
         string template = child is { TemplateId.Length: > 0 } ? child.TemplateId : body.TemplateId;
         if (child is not null)
         {
-            if (child.Has(ChildFlags.GrowthOff) || child.Phase == Phase.Held) return GrowthRow.R4;
+            if (child.Has(ChildFlags.GrowthOff) || child.Phase is Phase.Held or Phase.Infant) return GrowthRow.R4;
 
             if (child.Phase == Phase.Grown)
             {
@@ -230,9 +236,7 @@ public sealed partial class Growth(CokWorld world)
 
         if (child is null)
         {
-            child = Make(engine.Lasting(id), body);
-            // Drawn already as a child of the world: it grows towards the same adult and keeps its freckles (answer 217).
-            if (!StrangerMarks.Give(body.Look, child)) TakePreviewed(id, child);
+            child = MakeSeen(id, engine.Lasting(id), body);
         }
 
         foreach ((string name, float value) in rule) child.Rule.TryAdd(name, value);
@@ -243,6 +247,9 @@ public sealed partial class Growth(CokWorld world)
             return GrowthRow.R8;
         }
 
+        // One that had its record before and has not all its targets: a mark kept it a child until now, or it was released and not tagged yet. What it was
+        // drawn with as a child of the world is not rolled anew (V217).
+        StrangerMarks.GiveOpen(body.Look, child);
         Tag(engine, child, body, entry, t0);
         return GrowthRow.R9;
     }
@@ -252,7 +259,32 @@ public sealed partial class Growth(CokWorld world)
     {
         var child = new Child(lasting) { TemplateId = body.TemplateId, Female = body.Female, RaceKey = body.RaceId };
         world.Children.Add(lasting, child);
+        TakeChosenHair(body.Id, child);
         world.Touch();
+        return child;
+    }
+
+    /// <summary>As <see cref="Make"/>, for a child that was drawn before it had a record, as a child of the world or in the creation: it grows towards the same
+    /// adult and keeps its freckles (answer 217).</summary>
+    private Child MakeSeen(CharacterId id, long lasting, GrowthBody body)
+    {
+        Child child = Make(lasting, body);
+        if (!StrangerMarks.Give(body.Look, child)) TakePreviewed(id, child);
+        return child;
+    }
+
+    /// <summary>The record of a newborn that no birth reported (design/childhood.md 4.2), held and marked for the newborn values, with the rule
+    /// values of its look.
+    /// Choice: the targets and freckles it was drawn with as a child of the world, or shown with in creation, it keeps as at a tagging (answer
+    /// 217); design/childhood.md 4.2 has them rolled and names no exception.</summary>
+    internal Child MakeNewborn(IGrowthWorld engine, CharacterId id, GrowthBody body)
+    {
+        Dictionary<string, float> rule = Merged(null, body);
+        Child child = Make(engine.Lasting(id), body);
+        child.Phase = Phase.Held;
+        child.Set(ChildFlags.Preset, true);
+        foreach ((string name, float value) in rule) child.Rule[name] = value;
+        if (!StrangerMarks.Give(body.Look, child)) TakePreviewed(id, child);
         return child;
     }
 
@@ -283,18 +315,25 @@ public sealed partial class Growth(CokWorld world)
         LogOnce("unread|" + body.RaceId, $"growth: no slider of race {body.RaceId} could be read for {body.Name}; not tagged");
 
     /// <summary>The child's rule values with every number of the look record that they do not hold yet, the originals' own keys
-    /// left out (2.1, row R7).</summary>
+    /// left out (2.1, row R7). Of a look that was drawn as a child of the world's they are the numbers from before the drawing, for a
+    /// child the import has just made too (npc.md 4.3, step 3).</summary>
     private static Dictionary<string, float> Merged(Child? child, GrowthBody body)
     {
-        Dictionary<string, float> rule = child is null ? new(StringComparer.Ordinal) : new(child.Rule, StringComparer.Ordinal);
-        if (body.Look is null) return rule;
-
-        foreach ((string name, float value) in body.Look)
+        var own = new Dictionary<string, float>(StringComparer.Ordinal);
+        if (body.Look is not null)
         {
-            if (!LegacyKeys.IsLegacy(name)) rule.TryAdd(name, value);
+            foreach ((string name, float value) in body.Look)
+            {
+                if (!LegacyKeys.IsLegacy(name)) own[name] = value;
+            }
+
+            StrangerMarks.Undo(body.Look, own);
         }
 
-        if (child is null) StrangerMarks.Undo(body.Look, rule);
+        if (child is null) return own;
+
+        Dictionary<string, float> rule = new(child.Rule, StringComparer.Ordinal);
+        foreach ((string name, float value) in own) rule.TryAdd(name, value);
         return rule;
     }
 

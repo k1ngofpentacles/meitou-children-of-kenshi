@@ -121,6 +121,43 @@ internal static class FaceCurves
         return stage;
     }
 
+    /// <summary>
+    /// The first ages of the steps by which the creases of a grown face come (V238, point 3): 0, 1 and 2, then the starts of the brow stages of the
+    /// sex, up to the last at which at least <see cref="LeastCrease"/> of the change is left. Step n is entry n - 1.
+    /// </summary>
+    private static readonly double[] GirlCreases = CreaseAges(Girl), BoyCreases = CreaseAges(Boy);
+
+    /// <summary>The change is whole at birth and gone at this age.</summary>
+    internal const double CreaseEnd = 16;
+
+    /// <summary>Less than this is not drawn: the step has the unchanged maps.</summary>
+    private const double LeastCrease = 0.1;
+
+    private static double[] CreaseAges(BrowStage[] stages) =>
+        [.. new[] { 0.0, 1, 2 }.Concat(stages.Select(static stage => stage.From)).Where(static age => 1 - age / CreaseEnd >= LeastCrease)];
+
+    /// <summary>How many steps a sex has: 1 to this.</summary>
+    internal static int CreaseSteps(bool female) => (female ? GirlCreases : BoyCreases).Length;
+
+    /// <summary>The step at a model age; 0 from the first age on at which nothing is changed any more.</summary>
+    internal static int CreaseStepAt(bool female, double age)
+    {
+        double[] ages = female ? GirlCreases : BoyCreases;
+
+        // The stage of the brows after the last step is the first with the unchanged maps: a girl's from 15 on.
+        if (age >= (female ? Girl : Boy).First(stage => stage.From > ages[^1]).From) return 0;
+
+        int step = 1;
+        while (step < ages.Length && age >= ages[step]) step++;
+        return step;
+    }
+
+    /// <summary>The first age of a step.</summary>
+    internal static double CreaseAge(bool female, int step) => (female ? GirlCreases : BoyCreases)[step - 1];
+
+    /// <summary>The strength of a step, that of its first age; 0 for step 0.</summary>
+    internal static double CreaseStrength(bool female, int step) => step == 0 ? 0 : 1 - CreaseAge(female, step) / CreaseEnd;
+
     /// <summary>The share of the grown eye in the disc of a stage <c>S</c> or <c>B</c> (V42): the stature reached at the stage's first
     /// age, and 1 from the last stage on, which comes for a girl before her stature is full.</summary>
     internal static double DiscShare(bool female, int stage) =>
@@ -302,13 +339,18 @@ internal static class FaceCurves
     /// </summary>
     /// <param name="lasting">The character's own lasting id. The index is 0: a founder is rolled once.</param>
     /// <param name="numbers">The numbers of its look record, for the hair.</param>
-    internal static void RollFounder(Dice dice, long lasting, IReadOnlyDictionary<string, float> numbers, Vector3? skinTone, ISkinState bearer)
+    internal static void RollFounder(Dice dice, long lasting, IReadOnlyDictionary<string, float> numbers, Vector3? skinTone, ISkinState bearer) =>
+        RollFounder(dice, new DrawKey(null, lasting, 0), ComplexionOf(numbers, skinTone), bearer);
+
+    /// <summary>The same roll by another key: a child born without a known parent is drawn with the key of its birth
+    /// (<see cref="FaceSkin.Inherit"/>).</summary>
+    internal static void RollFounder(Dice dice, DrawKey key, Complexion look, ISkinState bearer)
     {
         // Choice: all four draws are made whatever they give, so that a founder always takes three numbers of a cok-dice list
         // for Freckles and one for FaceSkin. design/faceskin.md 3.5 numbers the draws and does not say whether one is left out.
-        double any = dice.Draw(lasting, DrawKind.Freckles, 0, 0), level = dice.Draw(lasting, DrawKind.Freckles, 0, 1);
-        double pattern = dice.Draw(lasting, DrawKind.Freckles, 0, 2), timing = dice.Draw(lasting, DrawKind.FaceSkin, 0, 0);
-        bearer.Freckles = (float)FounderLevel(ComplexionOf(numbers, skinTone), any, level);
+        double any = dice.Next(key, DrawKind.Freckles, 0), level = dice.Next(key, DrawKind.Freckles, 1);
+        double pattern = dice.Next(key, DrawKind.Freckles, 2), timing = dice.Next(key, DrawKind.FaceSkin, 0);
+        bearer.Freckles = (float)FounderLevel(look, any, level);
         bearer.Pattern = PatternOf(pattern);
         bearer.BeardShift = BeardShiftOf(timing);
     }
@@ -376,6 +418,7 @@ internal static class FaceCurves
         // The levels as a bearer keeps them, in single precision.
         foreach (double age in TableAges) yield return Row($"share/{N(age)}", Share(age), Step(0.1f, age), Step(0.3f, age), Step(1f, age));
         foreach (var row in FounderRows) yield return Row($"founder/{row.Name}", AnyChance(row.Look), FounderLevel(row.Look, 0, 0.5));
+        foreach ((string name, double[] got, _) in FaceSkin.InheritCases()) yield return Row($"inherit/{name}", got);
         foreach ((string name, int r, int g, int b) in HairColours)
         {
             Complexion look = Of((r, g, b), null);
@@ -459,6 +502,13 @@ internal static class FaceCurves
         Is("a level of 0.0625 never shows", Step(0.0625, 18), 0);
         Is("a half goes to the even step", Step(0.1875, 18), 2);
         Is("the whole pattern", Step(1, 18), 8);
+
+        // A child with parents, from fixed draws.
+        foreach ((string name, double[] got, double[] want) in FaceSkin.InheritCases())
+        {
+            for (int i = 0; i < want.Length; i++) Is($"inherited, {name}, {FaceSkin.InheritColumns[i]}", got[i], want[i], 1e-6);
+        }
+
         return bad;
     }
 }

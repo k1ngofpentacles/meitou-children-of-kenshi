@@ -51,13 +51,13 @@ internal static class SkinCache
             FaceSkin.Say($"[cok] skin: cache not cleaned ({e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")})");
         }
 
-        (int variants, int masks, _) = Count(folder);
+        int before = Files(folder);
         int found = SkinMaps.FindMade(folder, files);
-        (int variantsLeft, int masksLeft, long bytes) = Count(folder);
+        int left = Files(folder);
 
         // Choice: a file cut short, which FindMade deletes, is counted among the removed.
-        removed += variants + masks - variantsLeft - masksLeft;
-        FaceSkin.Say(string.Create(CultureInfo.InvariantCulture, $"[cok] skin: cache {variantsLeft + masksLeft} files, {bytes / (double)Megabyte:0.0} MB, removed {removed}"));
+        removed += before - left;
+        FaceSkin.Say(string.Create(CultureInfo.InvariantCulture, $"[cok] skin: cache {left} files, {Count(folder).Bytes / (double)Megabyte:0.0} MB, removed {removed}"));
         return found;
     }
 
@@ -76,7 +76,7 @@ internal static class SkinCache
         var kept = new List<Made>();
         foreach (FileInfo file in new DirectoryInfo(folder).EnumerateFiles())
         {
-            if (!IsVariant(file.Name) && !IsMask(file.Name)) continue;
+            if (!IsVariant(file.Name) && !IsMask(file.Name) && !IsRelief(file.Name)) continue;
 
             // Choice: a file the index does not know (made and never drawn, or put there by a test) counts from the day it was made. A
             // copied file keeps the write time of its original, so the later of the two times is taken. A time after now is now: the
@@ -136,9 +136,9 @@ internal static class SkinCache
     }
 
     /// <summary>The files in the folder by kind, and their bytes together (<c>cok-skin-cache</c>). Finished files only.</summary>
-    internal static (int Variants, int Masks, long Bytes) Count(string folder)
+    internal static (int Variants, int Masks, int Reliefs, long Bytes) Count(string folder)
     {
-        int variants = 0, masks = 0;
+        int variants = 0, masks = 0, reliefs = 0;
         long bytes = 0;
         if (!Directory.Exists(folder)) return default;
 
@@ -146,13 +146,16 @@ internal static class SkinCache
         {
             if (IsVariant(file.Name)) variants++;
             else if (IsMask(file.Name)) masks++;
+            else if (IsRelief(file.Name)) reliefs++;
             else continue;
 
             bytes += file.Length;
         }
 
-        return (variants, masks, bytes);
+        return (variants, masks, reliefs, bytes);
     }
+
+    private static int Files(string folder) => Count(folder) is var (variants, masks, reliefs, _) ? variants + masks + reliefs : 0;
 
     /// <summary>For a test without a game: nothing used yet, and who writes the index (null: nobody).</summary>
     internal static void ForTest(Action<Action>? run)
@@ -162,6 +165,8 @@ internal static class SkinCache
     }
 
     private static bool IsVariant(string name) => name.Contains(FaceSkin.VariantWord, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRelief(string name) => name.Contains(FaceSkin.ReliefWord, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsMask(string name) => name.Contains(FaceSkin.MaskWord, StringComparison.OrdinalIgnoreCase);
 

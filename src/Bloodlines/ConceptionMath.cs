@@ -60,6 +60,9 @@ public static class ConceptionMath
     public static float SpeedCap(double normal, double factor) =>
         (float)Math.Clamp(SpeedBase + (normal - SpeedBase) * factor, 0, normal);
 
+    /// <summary>The slow factor that gives this cap at this normal top speed: <see cref="SpeedCap"/> turned round.</summary>
+    public static double CapFactor(double normal, double cap) => (cap - SpeedBase) / (normal - SpeedBase);
+
     /// <summary>The chance of the draw of shared hour <paramref name="hour"/>, counted from 1. The table's last entry holds for every
     /// later hour.</summary>
     public static double HourChance(ImmutableArray<double> chances, int hour) => chances[Math.Min(hour, chances.Length) - 1];

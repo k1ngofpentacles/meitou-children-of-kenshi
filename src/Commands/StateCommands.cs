@@ -5,27 +5,28 @@ namespace MeitouChildrenOfKenshi;
 
 /// <summary>
 /// The commands of design/state.md 10.2 that the built units can answer: <c>cok-state</c> in its six forms and <c>cok-dice</c>
-/// (7.4; decision V73 f), <c>cok-key</c>, <c>cok-forget</c>, <c>cok-people</c>, <c>cok-kept</c> and <c>cok-kept-take</c>.
-/// <c>cok-related</c> comes with the rest of the people registry.
+/// (7.4; decision V73 f), <c>cok-key</c>, <c>cok-forget</c>, <c>cok-people</c>, <c>cok-related</c>, <c>cok-kept</c>, <c>cok-kept-take</c> and
+/// <c>cok-keep</c> (V210).
 /// </summary>
 internal static class StateCommands
 {
-    private const string StateUsage = "cok-state [dump <who>|restart|roundtrip|corrupt|newer]";
+    private const string StateUsage = "cok-state [dump <who>|restart|roundtrip|corrupt|newer|cut [behind]]";
     private const string KeyUsage = "cok-key <who> f|s|b|v <key> <value>";
     private const string PeopleUsage = "cok-people [<who>]";
+    private const string KeepUsage = "cok-keep [<who>|<name>]";
     private const string DiceUsage = "cok-dice <Kind> <v> ...|<Kind> const <v>|<Kind> seq <k>|load <n>|off|check";
 
     internal static void Add(CommandTable table)
     {
         table.Add(new CommandSpec("cok-state", StateUsage,
             "what the mod keeps for this game: the counts, one character's saved fields, or restart to start afresh when the mod has paused itself "
-            + "(corrupt and newer are test commands)", CommandClass.R, State)
+            + "(corrupt, newer and cut are test commands)", CommandClass.R, State)
         {
-            // restart stands for the way out the notice of a suspended world names, so it is never locked; the two faults are tests.
+            // restart stands for the way out the notice of a suspended world names, so it is never locked; the three faults are tests.
             ClassOf = static words => words.Count == 0 ? CommandClass.R : words[0] switch
             {
                 "restart" => CommandClass.P,
-                "corrupt" or "newer" => CommandClass.T,
+                "corrupt" or "newer" or "cut" => CommandClass.T,
                 _ => CommandClass.R,
             },
         });
@@ -44,6 +45,12 @@ internal static class StateCommands
 
         table.Add(new CommandSpec("cok-people", PeopleUsage, "the persons of the family tree, or one character's, with parents and foreign keys",
             CommandClass.R, People));
+
+        table.Add(new CommandSpec("cok-related", "cok-related <a> <b>", "whether two characters are too closely related to have a child together, and through whom",
+            CommandClass.P, Related));
+
+        table.Add(new CommandSpec("cok-keep", KeepUsage,
+            "those who left you and are protected while nobody is near: where they are and whether the game keeps their squad", CommandClass.R, Keep));
 
         table.Add(new CommandSpec("cok-kept", "cok-kept <who>", "the look a character passes on to children, kept since the mod first saw it as an adult",
             CommandClass.R, static call =>
@@ -105,7 +112,7 @@ internal static class StateCommands
     private static void ForgetWho(CommandCall call)
     {
         NotSuspended(call.World);
-        CommandTarget who = call.Who(0);
+        CommandTarget who = call.WhoOfAll(0);
 
         // Choice: refused for a character that is not in the world: nothing could import it again.
         if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
@@ -126,11 +133,55 @@ internal static class StateCommands
             return;
         }
 
-        CommandTarget who = call.Who(0);
+        CommandTarget who = call.WhoOfAll(0);
 
         // Choice: a character without a person is an answer and no error ("cok-people shows that the stranger that came of age has
         // no person", design/npc.md, npc-mature), in the form of cok-state dump's "in no table".
         call.Line(who.Lasting is long lasting && people.Find(lasting) is { } found ? PersonLine(people, found) : $"person {who.Label}: none");
+    }
+
+    /// <summary>design/state.md 10.2: <c>related: &lt;a&gt; and &lt;b&gt; via &lt;name&gt; (&lt;depth&gt;, &lt;depth&gt;)</c> or <c>related: &lt;a&gt; and &lt;b&gt; no</c>, by
+    /// the setting for the number of generations. It only reads.</summary>
+    private static void Related(CommandCall call)
+    {
+        PeopleRegistry people = call.World.People;
+        CommandTarget a = call.Who(0), b = call.Who(1);
+        string pair = $"related: {a.Name} and {b.Name}".ReplaceLineEndings(" ");
+
+        // Choice: a character without a lasting id is in no table, so it is a founder: related to nobody but itself, and this gives none.
+        if (a.Lasting is not long one || b.Lasting is not long two)
+        {
+            call.Line(a.Id == b.Id && !a.Id.IsNone ? $"{pair} via {a.Name.ReplaceLineEndings(" ")} (0, 0)" : $"{pair} no");
+            return;
+        }
+
+        if (!people.Related(PersonId.Of(one), PersonId.Of(two), call.World.Settings.KinGenerations, out PersonId shared, out int depthA, out int depthB))
+        {
+            call.Line($"{pair} no");
+            return;
+        }
+
+        // Choice: an ancestor who is only a key of an old save has no name, so the key stands for it.
+        string name = people.Find(shared) is { } person ? people.NameOf(person) : shared.Lasting is long lasting ? people.NameOf(lasting) : "";
+        call.Line($"{pair} via {(name.Length > 0 ? name.ReplaceLineEndings(" ") : shared.Text)} ({depthA}, {depthB})");
+    }
+
+    /// <summary>The setting and everybody of the list who is away, one line each; or one person's line, whoever it is.
+    /// Choice: a name is looked for among all persons the mod knows, not only among the player's characters as elsewhere (design/tests.md 2.3):
+    /// those this command is about are nobody's of the player's any more.</summary>
+    private static void Keep(CommandCall call)
+    {
+        KeepOutside keep = call.World.Keep;
+        if (call.Count == 0)
+        {
+            call.Line(keep.Summary());
+            foreach (long lasting in keep.Away().ToList()) call.Line(keep.Line(lasting));
+            return;
+        }
+
+        List<long> named = [.. keep.Named(call.Rest(0))];
+        if (named.Count == 0) named.Add(call.Who(0).Lasting ?? throw new CommandError($"'{call.Word(0)}' is in no table of the mod"));
+        foreach (long lasting in named) call.Line(keep.Line(lasting));
     }
 
     /// <summary>It changes only the mod's own data, so it acts at once (design/state.md 10.2).</summary>
@@ -175,12 +226,13 @@ internal static class StateCommands
         switch (call.WordOr(0))
         {
             case null:
-                call.Line($"state children={world.Children.Count} women={world.Women.Count} genes={world.Genes.Count} people={world.People.Count} "
+                call.Line($"state children={world.NpcChildren.OwnCount} women={world.Women.Count} genes={world.Genes.Count} people={world.People.Count} "
                     + $"families={world.Families.Count} seen={world.Seen.Count} origin={world.Origin} suspended={world.Suspended ?? "no"} kept={world.Kept.Count}");
                 break;
 
             case "dump":
-                CommandTarget who = call.Who(1);
+                // Choice: also a child of the world by a name only one living character has, as cok-npc meet takes it.
+                CommandTarget who = call.WhoOfAll(1);
                 if (who.Lasting is not long lasting) call.Fail($"{who.Label} has no lasting id: the mod keeps nothing for it");
 
                 IReadOnlyList<string> lines = StateDump.Lines(world.Tables, who.Lasting!.Value);
@@ -213,6 +265,16 @@ internal static class StateCommands
                 NotSuspended(world);
                 world.FaultNextWrite(new StateWriteFaults(Newer: true));
                 call.Line("next write: newer");
+                break;
+
+            case "cut":
+                // Choice: a test command damages the data file on disk between the save and the load, the first of the two ways V145
+                // names; the scenario runner has no step for it. It acts on the next save that is written, also by a paused mod.
+                bool behind = call.WordOr(1) == "behind";
+                if (call.Count > (behind ? 2 : 1)) call.Fail("usage: " + StateUsage);
+
+                call.Host.DamageNextSave(behind ? DataFileFault.CutBehind : DataFileFault.Cut);
+                call.Line(behind ? "next save: data file cut behind the entry" : "next save: data file cut");
                 break;
 
             default:

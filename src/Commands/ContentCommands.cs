@@ -38,7 +38,7 @@ internal static class ContentCommands
         table.Add(new CommandSpec("cok-handover", "cok-handover", "the family members on their way to a recruiter's faction, and those who have arrived",
             CommandClass.R, HandOvers));
 
-        table.Add(new CommandSpec("cok-select", "cok-select <record>", "selects your character of a record", CommandClass.T, Select));
+        table.Add(new CommandSpec("cok-select", "cok-select <record|name>", "selects your character of a record, or of a name", CommandClass.T, Select));
 
         // Choice: the camera is not moved, though spec/content-engine.md 15 says "and centres the camera there": the engine gives a mod no
         // way to place it (a camera modifier lasts one frame). A scenario that takes a picture gives the game's own "camera focus".
@@ -197,9 +197,25 @@ internal static class ContentCommands
 
     private static void Select(CommandCall call)
     {
-        Record(call);
-        ContentPerson own = Own(call);
-        Engine(call).Select(own.Id);
-        call.Line($"cok-select: {call.Word(0)} id={Label(own.Id)} name={Text(own.Name)}");
+        CharacterId id;
+        string? name;
+
+        // Choice: the name of somebody in your squads is taken too, where design/tests.md 2.3 has the record alone. Two children of one
+        // template have one record, and the engine's number of a character can be another in the next run of the same test (c:101.0, then
+        // c:111.0, both on 0.51.0), so a test that dresses one of two children can only name it.
+        if (!Engine(call).IsCharacter(call.Word(0)) && call.Engine?.PlayerNamed(call.Word(0)) is { Count: > 0 })
+        {
+            CommandTarget named = call.Who(0);
+            (id, name) = (named.Id, named.Name);
+        }
+        else
+        {
+            Record(call);
+            ContentPerson own = Own(call);
+            (id, name) = (own.Id, own.Name);
+        }
+
+        Engine(call).Select(id);
+        call.Line($"cok-select: {call.Word(0)} id={Label(id)} name={Text(name)}");
     }
 }

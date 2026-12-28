@@ -8,15 +8,21 @@ namespace MeitouChildrenOfKenshi;
 
 /// <summary>
 /// Which children cry out when hit (design/interface.md 3.9): the tracked children whose model age has reached the setting "Silent
-/// until age", and whether the setting is on at all. Immutable: the host reads it on its own thread.
+/// until age", never an infant, and whether the setting is on at all. Immutable: the host reads it on its own thread.
 /// </summary>
-public sealed record ChildVoices(FrozenSet<CharacterId> OldEnough, bool On);
+public sealed record ChildVoices(FrozenSet<CharacterId> OldEnough, bool On)
+{
+    /// <summary>Nobody is silent.
+    /// Choice: the voices of a <see cref="CokView"/> that is published for its panel alone, in a suspended world or before the first step:
+    /// the panel then has something to say and the voices rest, and the design's record always has them.</summary>
+    internal static readonly ChildVoices Rest = new([], false);
+}
 
 /// <summary>
-/// The one object the mod's system publishes with each snapshot (design/interface.md 4), replaced only when a member is.
-/// Choice: it has the voices alone. The design's first member, <c>PanelView? Panel</c>, has a type of the panel's unit and comes with it.
+/// The one object the mod's system publishes with each snapshot (design/interface.md 4), replaced only when a member is. <c>Panel</c> is null
+/// while the Bloodline panel is closed. <c>ScreenDue</c> is the child for whom the free screen is to open now (3.12 B); null for nobody.
 /// </summary>
-public sealed record CokView(ChildVoices Voices);
+public sealed record CokView(PanelView? Panel, ChildVoices Voices, CharacterId? ScreenDue = null);
 
 /// <summary>
 /// The world's side of the voices: step 7 of the serial step looks whether <see cref="ChildVoices"/> still holds. A steady tick
@@ -29,6 +35,9 @@ public sealed class VoiceFeed(CokWorld world)
     private ulong _revision;
     private bool _loaded;
 
+    /// <summary>The voices as the last step left them; null before the first and while the mod is suspended.</summary>
+    internal ChildVoices? Now => _voices;
+
     /// <summary>A tracked child came into the world again, under a new engine id: nothing saved changes with that.</summary>
     public void ChildLoaded() => _loaded = true;
 
@@ -36,7 +45,7 @@ public sealed class VoiceFeed(CokWorld world)
     /// The voices as they stand after this step; null while the mod is suspended.
     /// Choice: what asks for another look is the world's revision, which every change of a child raises (a tagging, a maturity, an
     /// age that rose or was set, a leaving, a restart), and not the single events the design lists, of which some do not exist.
-    /// Choice: a suspended mod publishes nothing and all children cry out as the game has them, as everything else of the mod rests.
+    /// Choice: a suspended mod silences nobody and all children cry out as the game has them, as everything else of the mod rests.
     /// </summary>
     public ChildVoices? Step()
     {
@@ -72,7 +81,9 @@ public sealed class VoiceFeed(CokWorld world)
     private bool OldEnough(Child child, int limit, out CharacterId id)
     {
         id = CharacterId.None;
-        if (child.Model.Age < limit) return false;
+
+        // By the phase and not by the age (V121, IN-46): an infant never cries out as an adult does, whatever the limit is.
+        if (child.Phase == Phase.Infant || child.Model.Age < limit) return false;
 
         // One that is not in the world now has no engine id; it is asked again when it is loaded.
         id = world.Growth.Engine?.Find(child.Lasting) ?? CharacterId.None;
@@ -148,7 +159,7 @@ public sealed class ChildVoice(CokHost host)
     /// <summary>
     /// Looks the three methods and the key format up, then puts the prefixes on: all or none, because a cry without its key could be
     /// anybody's. One line says how it went; nothing here stops the mod.
-    /// Choice: the line of design/interface.md 5 has the stats window before the voices; that half comes with the button's unit.
+    /// Choice: a line of its own; that of design/interface.md 5 has the stats window, the voices and the limited editor in one.
     /// </summary>
     internal void Install(Harmony harmony) =>
         Install(harmony, typeof(CharacterSounds), typeof(CharacterSounds).Assembly.GetType("Meitou.Game.Audio.CharacterAudio"));

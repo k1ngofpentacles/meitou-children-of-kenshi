@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using Meitou.Data.Fcs;
 
 namespace MeitouChildrenOfKenshi;
 
@@ -25,6 +26,13 @@ public static class StateDump
         if (tables.Children.TryGetValue(lasting, out Child? child)) ChildLines(o, child);
         if (tables.Women.TryGetValue(lasting, out Cycle? woman)) WomanLines(o, woman);
         if (tables.Genes.TryGetValue(lasting, out Genes? genes)) GenesLines(o, genes);
+
+        // Choice: a met child of the world has its child record under children, where every child has it, and only what the section npc
+        // adds under npc, in that section's place. In the save the record stands inside the section npc; design/tests.md 3.3 does not
+        // say how it is named. The other way is npc.child.<field>. The day of a grown stranger is named after its table, as families is.
+        // pausedDay is of no character and is not shown, as the clock's fields of misc are not.
+        if (child?.Npc is NpcPart part) NpcLines(o, part);
+        if (tables.NpcGrown.TryGetValue(lasting, out double grown)) Line(o, "npc.npcGrown", Number(grown));
         QuestLines(o, tables.Quest, lasting);
 
         // Choice: seen and families are parts of the section misc (design/state.md 2.2) and have no field name for the character's own
@@ -108,6 +116,13 @@ public static class StateDump
         Line(o, T + "grownBy", c.GrownBy.ToString());
         Line(o, T + "adultHeadRoll", Number(c.AdultHeadRoll));
         Line(o, T + "grownEye", Number(c.GrownEye));
+        Line(o, T + "bornHair", Three(c.BornHair));
+        Line(o, T + "infantDay", Number(c.InfantDay));
+        Line(o, T + "infantDaysInForce", Number(c.InfantDaysInForce));
+        Line(o, T + "infantRest", Number(c.InfantRest));
+
+        Line(o, T + "infantName", Text(c.InfantName));
+        Line(o, T + "rangedOffFor", c.RangedOffFor is long carrier ? Lasting(carrier) : None);
         TailLine(o, T, c.Tail);
     }
 
@@ -164,6 +179,9 @@ public static class StateDump
         Line(o, T + "noticedTrying", Number(c.NoticedTrying));
         Line(o, T + "noticedWaiting", Flag(c.NoticedWaiting));
         Line(o, T + "ownShape", Map(c.OwnShape));
+        Line(o, T + "noRoomSince", Number(c.NoRoomSince));
+        Line(o, T + "diedAtStep", Number(c.DiedAtStep));
+        Line(o, T + "outside", Flag(c.Outside));
         TailLine(o, T, c.Tail);
     }
 
@@ -198,6 +216,18 @@ public static class StateDump
         Line(o, T + "yearDays", Number(g.YearDays));
         Line(o, T + "grownEye", Number(g.GrownEye));
         TailLine(o, T, g.Tail);
+    }
+
+    private static void NpcLines(List<string> o, NpcPart n)
+    {
+        const string T = "npc.";
+        Line(o, T + "metDay", Number(n.MetDay));
+        Line(o, T + "appliedStep", Number(n.AppliedStep));
+        Line(o, T + "former", Flag(n.Former));
+        Line(o, T + "shown", Flag(n.Shown));
+        Line(o, T + "pace", Number(n.Pace));
+        Line(o, T + "awaySince", Number(n.AwaySince));
+        TailLine(o, T, n.Tail);
     }
 
     /// <summary>What the section quest (design/content.md 2.1) holds about this character.
@@ -323,8 +353,15 @@ public static class StateDump
     private static string Three(Vector3? value) => Three(value is Vector3 v ? (v.X, v.Y, v.Z) : ((float, float, float)?)null);
 
     /// <summary>Sorted by the ordinal order of the names, as the save has them.</summary>
-    private static string Map(Dictionary<string, float> map) =>
-        List(map.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => Text(e.Key) + "=" + Number(e.Value)));
+    private static string Map(Dictionary<string, float> map) => Map(map, Number);
+
+    private static string Map<T>(Dictionary<string, T> map, Func<T, string> value) =>
+        List(map.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => Text(e.Key) + "=" + value(e.Value)));
+
+    /// <summary>Choice: the references under one key as <c>target(v0,v1,v2)</c>, in their order, with a blank between them; no text of
+    /// the design gives a form for them.</summary>
+    private static string References(List<FcsReference> references) =>
+        string.Join(' ', references.Select(r => $"{Text(r.TargetStringId)}({Number(r.Value0)},{Number(r.Value1)},{Number(r.Value2)})"));
 
     /// <summary>Choice: design/tests.md 3.3 asks for one line per saved field, and a map or a set is one field. So it is one line,
     /// <c>[name=value, name=value]</c> or <c>[item, item]</c>, and <c>[]</c> when it is empty.</summary>

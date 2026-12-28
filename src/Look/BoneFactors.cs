@@ -27,6 +27,19 @@ internal static class BoneFactors
         "WaistDepth", "PelvisWidth", "PelvisDepth",
     ];
 
+    /// <summary>
+    /// How far a girl's breast bones are tied to the chest bone, 0 to 100 (design/look.md 3.3, value 6; V165): while her chest is flat they have
+    /// the chest bone's own size and place, or the flattened patch would sit in or out against the breastbone. Not one of <see cref="Names"/>,
+    /// where 100 means unchanged and a name without a row is 100: here absent is none (V187). Only with the one move of her trunk.
+    /// </summary>
+    internal const string BreastTie = "BreastTie";
+
+    /// <summary>The tie a girl of this age has with the move: by how much of the bust is still to come.</summary>
+    internal static double TieAt(bool female, double age) => female ? ChestMorph.Strength(age) * 100 : 0;
+
+    private static float Tie(CharacterShapeInput input) =>
+        input.Sliders.TryGetValue(Prefix + BreastTie, out float v) && float.IsFinite(v) && v > 0 ? Math.Min(v * 0.01f, 1f) : 0;
+
     /// <summary>The name <c>cok-hook-fail</c> knows the two hooks by (design/tests.md 3.8).</summary>
     internal const string HookName = "bones";
 
@@ -51,9 +64,11 @@ internal static class BoneFactors
     private static float Factor(CharacterShapeInput input, string name) =>
         input.Sliders.TryGetValue(Prefix + name, out float v) && float.IsFinite(v) && v >= 0 ? v * 0.01f : 1;
 
-    /// <summary>Whether the input carries any factor other than 100.</summary>
+    /// <summary>Whether the input carries any factor other than 100, or a tie.</summary>
     internal static bool Any(CharacterShapeInput input)
     {
+        if (Tie(input) > 0) return true;
+
         foreach (string name in Names)
             if (Factor(input, name) != 1)
                 return true;
@@ -74,6 +89,13 @@ internal static class BoneFactors
     private static readonly string[] Toes = ["Bip01 L Toe0", "Bip01 R Toe0"];
     private static readonly string[] TrunkBones = ["Bip01 Pelvis", "Bip01 Spine", "Bip01 Spine1", "Bip01 Spine2"];
     private static readonly string[] Boobs = ["L Boob", "R Boob"];
+
+    /// <summary>A leg's own length by the factors of its two bones, which the engine's movement scale follows: the body is drawn that much higher or lower.</summary>
+    private static float Leg(float thigh, float calf) => (0.95f * thigh + calf) / 1.95f;
+
+    /// <summary>The same of a look's side entry; 1 without one.</summary>
+    internal static float LegOf(LookSide? side) =>
+        side is null ? 1 : Leg(side.Factors.GetValueOrDefault("Thigh", 100) * 0.01f, side.Factors.GetValueOrDefault("Calf", 100) * 0.01f);
 
     /// <summary>Multiplies the factors into a computed shape. The whole table of the patch's CHILD-MODEL.md 19.1 is here.</summary>
     internal static void Apply(CharacterShapeInput input, CharacterShapeResult r)
@@ -101,8 +123,15 @@ internal static class BoneFactors
         Both(r, "Toe0", 1, 1, footL);
         foreach (string toe in Toes)
             if (r.PositionalSize.TryGetValue(toe, out Vector3 q)) r.PositionalSize[toe] = new Vector3(q.X, q.Y, q.Z * footL);
+        // The engine places the toe by the foot's height on all three axes (its size's Y): a lower foot alone would pull the toe joint back under the foot,
+        // whose own front then lies over the toes and shows their undersides (seen in the game, 2026-12-27). So the height is taken out of its place again ahead (the foot bone's own Z)
+        // and to the side (Y); down (X) it stays, or the toes would hang under the heel.
+        // Choice: for every people alike. A Shek has the height factor below 3 only, at the ages of the test command, and there its toe joint stands further ahead than before.
+        if (footH > 0 && footH != 1)
+            foreach (string toe in Toes)
+                if (r.PositionalSize.TryGetValue(toe, out Vector3 joint)) r.PositionalSize[toe] = new Vector3(joint.X, joint.Y / footH, joint.Z / footH);
         foreach (string bone in TrunkBones) Mul(r, bone, 1, trunk, 1);
-        // ChestDepth (judgement, by eye): the chest bone's front-to-back size alone, because the Chest slider takes depth 0.9 of its
+        // ChestDepth (a girl's row by eye; a boy's solved to the tables' chest girth, answer 278): the chest bone's front-to-back size alone, because the Chest slider takes depth 0.9 of its
         // change and width only 0.45. Spine1 takes half so there is no step.
         Mul(r, "Bip01 Spine2", 1, 1, chestD);
         Mul(r, "Bip01 Spine1", 1, 1, 1f + (chestD - 1f) * 0.5f);
@@ -122,8 +151,20 @@ internal static class BoneFactors
             foreach (string boob in Boobs)
                 if (r.BoneSize.TryGetValue(boob, out Vector3 grown))
                     r.BoneSize[boob] = grown * BreastScaleFor(MathF.Cbrt(grown.X * grown.Y * grown.Z), (breast - 1f) * 1000f);
+        // The tie: a point the breast bones hold then moves as if the chest bone held it (the bench: within 0.00002 mesh units). Their place
+        // is the parent's size along each of the parent's own axes over its length: the engine places a child bone by the parent's Y.
+        float tie = Tie(input);
+        if (tie > 0 && r.BoneSize.TryGetValue("Bip01 Spine2", out Vector3 chest) && chest.Y > 0)
+            foreach (string boob in Boobs)
+                if (r.BoneSize.TryGetValue(boob, out Vector3 own))
+                {
+                    r.BoneSize[boob] = Vector3.Lerp(own, chest, tie);
+                    Vector3 place = r.PositionalSize.TryGetValue(boob, out Vector3 at) ? at : Vector3.One;
+                    r.PositionalSize[boob] = Vector3.Lerp(place, new Vector3(1, chest.X / chest.Y, chest.Z / chest.Y), tie);
+                }
+
         // The feet's height above the ground is the movement scale (CharacterRigs.GroundOffset): follow the leg's own length.
-        r.MovementScale *= (0.95f * thigh + calf) / 1.95f;
+        r.MovementScale *= Leg(thigh, calf);
     }
 
     /// <summary>Copies a side entry's factors into a shape input, as <c>cok:&lt;name&gt;</c>: all or, when it throws, none. True when
@@ -141,6 +182,7 @@ internal static class BoneFactors
         {
             // The input is the engine's: a throw half-way must leave it as it was (design/look.md 5). No other hand writes the prefix.
             foreach (string name in Names) into.Remove(Prefix + name);
+            into.Remove(Prefix + BreastTie);
             throw;
         }
 
@@ -188,12 +230,12 @@ internal static class BoneFactors
     /// The factor a child of this age draws, in percent: the fitted table's value for an anchor of 100. A name without a row is 100
     /// (design/look.md 1.1), and so is <c>Breast</c>, which the model leaves at the engine's own: the chest morph flattens the mesh.
     /// </summary>
-    internal static double Drawn(bool female, string name, double age) =>
-        name != "Breast" && GrowthCurve.IsModelled(female, Prefix + name) ? GrowthCurve.Drawn(female, Prefix + name, 100, age) : 100;
+    internal static double Drawn(bool female, bool shek, string name, double age) =>
+        name != "Breast" && GrowthCurve.IsModelled(female, shek, Prefix + name) ? GrowthCurve.Drawn(female, shek, Prefix + name, 100, age) : 100;
 
     /// <summary>The factors of a child of this age that are other than 100 as the record's floats would hold them, for a side
     /// entry. Empty when the hooks are not in place.</summary>
-    internal static Dictionary<string, float> For(bool female, double age)
+    internal static Dictionary<string, float> For(bool female, bool shek, double age)
     {
         var factors = new Dictionary<string, float>(StringComparer.Ordinal);
         if (!Available) return factors;
@@ -201,10 +243,12 @@ internal static class BoneFactors
         foreach (string name in Names)
         {
             // A factor within 1e-9 of 100 is left out (design/look.md 3.3, value 6).
-            double value = Drawn(female, name, age);
+            double value = Drawn(female, shek, name, age);
             if (Math.Abs(value - 100) >= 1e-9) factors[name] = (float)value;
         }
 
+        // Never without the flattening: it would draw her bust at the chest bone's size (V165).
+        if (TrunkMove.Available && TieAt(female, age) is > 0 and double tie) factors[BreastTie] = (float)tie;
         return factors;
     }
 
@@ -281,14 +325,29 @@ internal static class BoneFactors
             }
 
             if (!Same(a, Shaped(sliders, female, has, ("Breast", 50)))) bad.Add($"{tag}: Breast 50 changes the result");
+            // The tie: whole, the breast bones have the chest bone's size and stand where it would hold them; half, half way; nothing else
+            // moves, and none is left at 18.
+            CharacterShapeResult tied = Shaped(sliders, female, has, (BreastTie, 100)), half = Shaped(sliders, female, has, (BreastTie, 50));
+            Vector3 chest = a.BoneSize["Bip01 Spine2"], stand = new(1, chest.X / chest.Y, chest.Z / chest.Y);
+            foreach (string boob in Boobs)
+            {
+                if (!a.BoneSize.TryGetValue(boob, out Vector3 was)) continue;
+
+                Vector3 place = a.PositionalSize.TryGetValue(boob, out Vector3 at) ? at : Vector3.One;
+                if (tied.BoneSize[boob] != chest || tied.PositionalSize[boob] != stand) bad.Add($"{tag}: a whole tie: {boob} is {tied.BoneSize[boob]} at {tied.PositionalSize[boob]}");
+                if ((half.BoneSize[boob] - (was + chest) / 2).Length() > 1e-5f || (half.PositionalSize[boob] - (place + stand) / 2).Length() > 1e-5f) bad.Add($"{tag}: half a tie: {boob} is {half.BoneSize[boob]}");
+            }
+
+            if (a.BoneSize.Any(p => Array.IndexOf(Boobs, p.Key) < 0 && tied.BoneSize[p.Key] != p.Value)) bad.Add($"{tag}: the tie changed another bone");
+            if (TieAt(female, GrowthCurve.AdultAge) != 0) bad.Add($"{tag}: a tie of {TieAt(female, GrowthCurve.AdultAge)} at 18");
             Func<string, bool> noBoob = static n => n is not ("L Boob" or "R Boob");
             if (!Same(Shaped(sliders, female, noBoob), Shaped(sliders, female, noBoob, ("Breast", 120)))) bad.Add($"{tag}: Breast 120 changed a skeleton without breast bones");
 
-            // The foot factors, axis by axis: FootHeight is the foot bone's Y; FootLength its Z, the toe's Z and the toe's positional Z.
-            foreach ((string key, Vector3 foot, Vector3 toe, float toePos) in new[]
+            // The foot factors, axis by axis: FootHeight is the foot bone's Y, taken out of the toe's place on the other two; FootLength its Z, the toe's Z and the toe's positional Z.
+            foreach ((string key, Vector3 foot, Vector3 toe, Vector3 toePos) in new[]
                      {
-                         ("FootHeight", new Vector3(1, 0.5f, 1), Vector3.One, 1f),
-                         ("FootLength", new Vector3(1, 1, 0.5f), new Vector3(1, 1, 0.5f), 0.5f),
+                         ("FootHeight", new Vector3(1, 0.5f, 1), Vector3.One, new Vector3(1, 2, 2)),
+                         ("FootLength", new Vector3(1, 1, 0.5f), new Vector3(1, 1, 0.5f), new Vector3(1, 1, 0.5f)),
                      })
             {
                 CharacterShapeResult f = Shaped(sliders, female, has, (key, 50));
@@ -297,7 +356,7 @@ internal static class BoneFactors
                     if (f.BoneSize["Bip01 " + side + " Foot"] != a.BoneSize["Bip01 " + side + " Foot"] * foot) bad.Add($"{tag}: {key} 50: Foot size wrong");
                     if (f.BoneSize["Bip01 " + side + " Toe0"] != a.BoneSize["Bip01 " + side + " Toe0"] * toe) bad.Add($"{tag}: {key} 50: Toe0 size wrong");
                     Vector3 wantPos = a.PositionalSize["Bip01 " + side + " Toe0"];
-                    wantPos = new Vector3(wantPos.X, wantPos.Y, wantPos.Z * toePos);
+                    wantPos *= toePos;
                     if (f.PositionalSize["Bip01 " + side + " Toe0"] != wantPos) bad.Add($"{tag}: {key} 50: Toe0 positional size wrong");
                 }
             }
@@ -307,10 +366,10 @@ internal static class BoneFactors
 
             // At 18 a child is drawn as the engine draws an adult: every factor is exactly 100, and so none is in a side entry.
             foreach (string name in Names)
-                if (Drawn(female, name, 18) != 100) bad.Add($"{tag}: {name} is {Drawn(female, name, 18)} at 18");
+                if (Drawn(female, false, name, 18) != 100) bad.Add($"{tag}: {name} is {Drawn(female, false, name, 18)} at 18");
 
             // Every row of the table with the prefix is a name of the list, or it would be computed and never applied.
-            foreach (string key in GrowthCurve.BodyKeys(female))
+            foreach (string key in GrowthCurve.BodyKeys(female, false))
                 if (key.StartsWith(Prefix, StringComparison.Ordinal) && Array.IndexOf(Names, key[Prefix.Length..]) < 0)
                     bad.Add($"{tag}: the curve has {key}, which is no bone factor");
         }
@@ -326,13 +385,15 @@ internal static class BoneFactors
     /// Puts both postfixes on <c>CharacterShape</c>. A member that is not found, or a patch that fails, never stops the mod: it
     /// logs the one line of design/look.md 5 and leaves <see cref="Available"/> false.
     /// </summary>
-    internal static void Install(Harmony harmony, Action<string> log)
+    /// <param name="inputOf">Where <c>InputFor</c> is looked for; a check hands in a type that has none.</param>
+    /// <param name="computeOf">The same for <c>Compute</c>.</param>
+    internal static void Install(Harmony harmony, Action<string> log, Type? inputOf = null, Type? computeOf = null)
     {
         Log = log;
         try
         {
             // Both or neither: one without the other would copy factors that nothing applies.
-            bool input = InputForHook.Find(), compute = ComputeHook.Find();
+            bool input = InputForHook.Find(inputOf ?? typeof(CharacterShape)), compute = ComputeHook.Find(computeOf ?? typeof(CharacterShape));
             if (!input || !compute)
             {
                 Missing(input ? ComputeHook.Member : compute ? InputForHook.Member : BothMembers);
@@ -401,9 +462,9 @@ internal static class BoneFactors
 
         private static MethodBase? _target;
 
-        internal static bool Find()
+        internal static bool Find(Type shape)
         {
-            _target = AccessTools.Method(typeof(CharacterShape), "InputFor", [typeof(GameDatabase), typeof(CharacterAppearance)]);
+            _target = AccessTools.Method(shape, "InputFor", [typeof(GameDatabase), typeof(CharacterAppearance)]);
             return _target is not null && ((MethodInfo)_target).ReturnType == typeof(CharacterShapeInput);
         }
 
@@ -434,9 +495,9 @@ internal static class BoneFactors
 
         private static MethodBase? _target;
 
-        internal static bool Find()
+        internal static bool Find(Type shape)
         {
-            _target = AccessTools.Method(typeof(CharacterShape), "Compute", [typeof(CharacterShapeInput), typeof(Func<string, bool>)]);
+            _target = AccessTools.Method(shape, "Compute", [typeof(CharacterShapeInput), typeof(Func<string, bool>)]);
             return _target is not null && ((MethodInfo)_target).ReturnType == typeof(CharacterShapeResult);
         }
 

@@ -1,6 +1,30 @@
 {
- "about": "The body sculpt: look bulges on top of the growth rows and bone factors. THE source: bench.py draws and measures with it, and gen_look_cs.py writes src/BodySculptData.g.cs from it. push is in mesh units before 'gain'; a layer's strength follows its curve (Stat = 1 - stature curve, Neu = 1 - neural, PubDown = 1 - pubertal, PubUp = pubertal, Lin = linear to 0 at 12). sex 0 both, 1 boys, 2 girls. pair: written for the left side ({s} = L), mirrored for the right. mod: push x (1 + sum gain x (adult slider - 100) / 15), clamped lo..hi (0.4..1.8). No bulges on the front of the trunk (they made a lump under a hollow chest). BustDown = 1 - the bust's clock. The girls' flank is filled before puberty (waist fill): the child mesh carries the woman's long narrow rib cage over wide hips.",
+ "about": "The body sculpt: look bulges on top of the growth rows and bone factors. THE source: bench.py draws and measures with it, and gen_look_cs.py writes src/BodySculptData.g.cs from it. push is in mesh units before 'gain'; a layer's strength follows its curve (Stat = 1 - stature curve, Neu = 1 - neural, PubDown = 1 - pubertal, PubUp = pubertal, Lin = linear to 0 at 12). sex 0 both, 1 boys, 2 girls. pair: written for the left side ({s} = L), mirrored for the right. mod: push x (1 + sum gain x (adult slider - 100) / 15), clamped lo..hi (0.4..1.8). No bulges on the front of the trunk (they made a lump under a hollow chest). BustDown = 1 - the bust's clock. The girls' flank is filled until puberty (flank fill, PubDown): one wide bulge a side, centred on the trunk's axis, so the side line has no step; and the hollow of the woman's back is filled until puberty (back fill, PubDown): one wide bulge that faces backwards, centred in front of the spine (research/decisions-sitting-growth-2026-12-25.md). when: the five trunk pushes of a girl (flank fill, back fill, belly in, ribs in) are given only while the hooks of the one move are missing (no hooks); the two items under lines are the move's own (hooks): their push is not multiplied by the gain, their radius and stretch are the marks of trunk-move.json, and no bench draws them as bulges (V166, V170 of research/decisions-sitting-bodies-2026-12-25.md).",
  "gain": 4.0,
+ "lines": [
+  {
+   "name": "trunk",
+   "kind": "line",
+   "when": "hooks",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "push": 1,
+   "curve": "PubDown",
+   "mod": {}
+  },
+  {
+   "name": "trunk flank",
+   "kind": "line",
+   "when": "hooks",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "push": 1,
+   "curve": "PubDown",
+   "mod": {
+    "Waist": 0.5
+   }
+  }
+ ],
  "sculpt": [
   {
    "name": "back",
@@ -266,56 +290,133 @@
    }
   },
   {
-   "name": "waist fill 1",
+   "name": "flank fill 1",
+   "when": "no hooks",
    "sex": 2,
    "bone": "Bip01 Spine1",
    "offset": [
-    0.9,
-    1.1,
-    0
+    0,
+    1.455,
+    0.0
    ],
-   "radius": 1.5,
+   "radius": 1.763,
    "stretch": [
     1,
-    1.8,
+    2.0,
     1
    ],
-   "push": 0.14,
+   "push": 0.194,
    "dir": [
     1,
     0,
     0
    ],
-   "curve": "BustDown",
+   "curve": "PubDown",
    "mod": {
     "Waist": 0.5
    }
   },
   {
-   "name": "waist fill -1",
+   "name": "flank fill -1",
+   "when": "no hooks",
    "sex": 2,
    "bone": "Bip01 Spine1",
    "offset": [
-    -0.9,
-    1.1,
-    0
+    0,
+    1.455,
+    0.0
    ],
-   "radius": 1.5,
+   "radius": 1.763,
    "stretch": [
     1,
-    1.8,
+    2.0,
     1
    ],
-   "push": 0.14,
+   "push": 0.194,
    "dir": [
     -1,
     0,
     0
    ],
-   "curve": "BustDown",
+   "curve": "PubDown",
    "mod": {
     "Waist": 0.5
    }
+  },
+  {
+   "name": "back fill",
+   "when": "no hooks",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    0.293,
+    0.758
+   ],
+   "radius": 3.384,
+   "stretch": [
+    1,
+    1.8,
+    1
+   ],
+   "push": 0.3723,
+   "dir": [
+    0,
+    0,
+    -1
+   ],
+   "curve": "PubDown",
+   "mod": {}
+  },
+  {
+   "name": "belly in",
+   "when": "no hooks",
+   "sex": 2,
+   "bone": "Bip01 Spine1",
+   "offset": [
+    0,
+    0.215,
+    0.031
+   ],
+   "radius": 4.4,
+   "stretch": [
+    1,
+    0.6,
+    1
+   ],
+   "push": -0.2904,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "PubDown",
+   "mod": {}
+  },
+  {
+   "name": "ribs in",
+   "when": "no hooks",
+   "sex": 2,
+   "bone": "Bip01 Spine2",
+   "offset": [
+    0,
+    0.129,
+    0.388
+   ],
+   "radius": 2.81,
+   "stretch": [
+    1,
+    0.479,
+    1
+   ],
+   "push": -0.1482,
+   "dir": [
+    0,
+    0,
+    1
+   ],
+   "curve": "PubDown",
+   "mod": {}
   },
   {
    "name": "deltoid flat",

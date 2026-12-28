@@ -1,3 +1,4 @@
+using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Simulation;
 
@@ -10,13 +11,24 @@ namespace MeitouChildrenOfKenshi;
 /// <param name="Record">The live record object of the shown look (the loadout's, else the body's); null without one. Compared by
 /// reference with <c>Child.Model.Record</c>; its numbers are only read.</param>
 /// <param name="Side">The side entry of that record; null without one.</param>
-/// <param name="OwnRecord">The record of the look without the hidden slots; null when no slot is hidden.</param>
+/// <param name="OwnRecord">The record of the look its owner sees: without the hidden slots, and with the player's choice for the hair
+/// under headgear; null when there is neither.</param>
 /// <param name="Hidden">How many equipment slots are hidden.</param>
 /// <param name="RaceId">The string id of the race it has now; empty without one.</param>
+/// <param name="Hair">The hair the shown look was built with, also when a hat hides it; null without one.</param>
 /// <param name="Dead">Its medical state says dead, or the tick of its death is set.</param>
 internal readonly record struct LookBody(
     CharacterId Id, long? Lasting, string Name, bool Female, FcsRecord? Record, LookSide? Side, FcsRecord? OwnRecord, int Hidden,
-    string RaceId, bool Dead, Meitou.Data.GameRecord? Head = null, Meitou.Data.GameRecord? Beard = null);
+    string RaceId, bool Dead, Meitou.Data.GameRecord? Head = null, Meitou.Data.GameRecord? Beard = null, Meitou.Data.GameRecord? Hair = null)
+{
+    /// <summary>The look that is shown; null when the character has none.</summary>
+    internal Meitou.Data.Characters.CharacterAppearance? Shown { get; init; }
+
+    /// <summary>The names of what is painted on the body of the shown look (a shirt) and what hangs on its skeleton: worn things, hair, and what <see cref="InfantClothes"/>
+    /// adds. Worked out when it is asked for, because a look is asked of the engine for every child in every step.</summary>
+    internal IEnumerable<string> Parts => Shown is null ? [] : Shown.BodyLayers.Select(static layer => layer.Record.Name)
+        .Union(Shown.Parts.Where(static part => part.Mode == Meitou.Data.Characters.AttachMode.SharedSkeleton).Select(static part => part.Record.Name));
+}
 
 /// <summary>
 /// What the look area asks of the engine's world. <c>CokSystem</c> answers from the world it was handed; the offline program
@@ -45,6 +57,9 @@ internal interface ILookWorld
     /// <summary>Clears every child layer of the character.</summary>
     void ClearLayers(CharacterId id);
 
+    /// <summary>Sets the pregnancy's layer, which the two above leave alone; a state that draws nothing clears it (3.9 C).</summary>
+    void SetBelly(CharacterId id, LayerState belly);
+
     /// <summary>What the engine holds for the character now, one entry a layer in the order of <c>LookLayers</c>: how many
     /// bulges and which strength.</summary>
     IReadOnlyList<(int Bulges, float Strength)> LayersOf(CharacterId id);
@@ -65,4 +80,20 @@ internal interface ILookWorld
     /// <summary>Orders the engine's own command that hides or shows an equipment slot, for the next tick. Returns the reason it
     /// could not, or null.</summary>
     string? HideSlot(CharacterId id, string section, bool hide);
+
+    /// <summary>What the player chose for the hair under the character's headgear, and what the looks the engine holds now have of
+    /// it; null when the id names nobody in the world.</summary>
+    HatHair? HatHairOf(CharacterId id);
+
+    /// <summary>Orders the engine's own command behind the inventory's button that shows or hides the hair under headgear, for the
+    /// next tick. Returns the reason it could not, or null.</summary>
+    string? ChooseHatHair(CharacterId id, HeadgearHairMode choice);
 }
+
+/// <summary>The hair under one character's headgear, at the moment it is asked.</summary>
+/// <param name="Choice">The player's choice, which the engine keeps and saves with the character.</param>
+/// <param name="Shown">The choice the look for everybody was built with: the engine builds that one without it.</param>
+/// <param name="ShownHair">That look draws hair.</param>
+/// <param name="Own">The choice the look its owner sees was built with; null without such a look.</param>
+/// <param name="OwnHair">That look draws hair.</param>
+internal readonly record struct HatHair(HeadgearHairMode Choice, HeadgearHairMode Shown, bool ShownHair, HeadgearHairMode? Own, bool OwnHair);

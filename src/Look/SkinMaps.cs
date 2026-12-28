@@ -1,9 +1,13 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
+using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
 using Meitou.Data.World;
 
 namespace MeitouChildrenOfKenshi;
@@ -82,6 +86,20 @@ internal sealed class MadeFiles
         return false;
     }
 
+    /// <summary>Whether this record is on the list for a file of this folder, finished or not: until it is taken off (<see cref="Due"/>) its look is
+    /// the one that was built without that file.</summary>
+    internal bool Waits(FcsRecord record, string folder)
+    {
+        lock (_waiting)
+        {
+            foreach (Waiter w in _waiting)
+                if (w.Record.TryGetTarget(out FcsRecord? r) && ReferenceEquals(r, record))
+                    return w.Files.Any(file => file.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return false;
+    }
+
     /// <summary>The file is whole and in place: its name may be given to the engine.</summary>
     internal bool IsMade(string path) => _files.TryGetValue(path, out State state) && state == State.Made;
 
@@ -130,25 +148,75 @@ internal sealed class MadeFiles
 
         try
         {
-            _run(() =>
-            {
-                bool made = false;
-                try
-                {
-                    made = make();
-                }
-                catch (Exception)
-                {
-                    // The maker logs its own line; here only the state matters, so that nobody waits for good.
-                }
-
-                Finish(path, made);
-            });
+            _run(() => Make(path, make));
         }
         catch (Exception)
         {
             // No worker could be started: the file is failed, or its records would wait for the whole session.
             Finish(path, false);
+        }
+    }
+
+    private bool Make(string path, Func<bool> make)
+    {
+        bool made = false;
+        try
+        {
+            made = make();
+        }
+        catch (Exception)
+        {
+            // The maker logs its own line; here only the state matters, so that nobody waits for good.
+        }
+
+        Finish(path, made);
+        return made;
+    }
+
+    private readonly ConcurrentQueue<(string Path, Func<bool> Make)> _ahead = new();
+    private volatile bool _aheadOff;
+    private int _aheadOpen, _aheadMade;
+
+    /// <summary>
+    /// Makes files that no look has asked for yet, in their order (V233). One that a look asks for meanwhile is not held up by them: each worker
+    /// takes one file and then goes to the end of the line, behind everything that was asked for. Called once in a session.
+    /// </summary>
+    /// <param name="done">Told on a worker when the last one is finished: how many were made.</param>
+    internal void Ahead(IEnumerable<(string Path, Func<bool> Make)> files, Action<int> done)
+    {
+        foreach ((string Path, Func<bool> Make) file in files) _ahead.Enqueue(file);
+
+        // Choice: both workers, as for the files of looks; the decision says "by the same worker" and no number.
+        Volatile.Write(ref _aheadOpen, AheadAtOnce);
+        for (int i = 0; i < AheadAtOnce; i++) Next(done);
+    }
+
+    private const int AheadAtOnce = 2;
+
+    /// <summary>No further file is made ahead; one that is begun is finished.</summary>
+    internal void StopAhead() => _aheadOff = true;
+
+    private void Next(Action<int> done)
+    {
+        try
+        {
+            _run(() =>
+            {
+                while (!_aheadOff && _ahead.TryDequeue(out (string Path, Func<bool> Make) file))
+                {
+                    if (!_files.TryAdd(file.Path, State.Asked)) continue;
+
+                    if (Make(file.Path, file.Make)) Interlocked.Increment(ref _aheadMade);
+                    Next(done);
+                    return;
+                }
+
+                if (Interlocked.Decrement(ref _aheadOpen) == 0) done(Volatile.Read(ref _aheadMade));
+            });
+        }
+        catch (Exception)
+        {
+            // No worker: what is left is made when a look asks for it.
         }
     }
 
@@ -158,19 +226,7 @@ internal sealed class MadeFiles
     /// </summary>
     internal void MakeNow(string path, Func<bool> make)
     {
-        if (!_files.TryAdd(path, State.Asked)) return;
-
-        bool made = false;
-        try
-        {
-            made = make();
-        }
-        catch (Exception)
-        {
-            // As in Ask: the maker logs its own line.
-        }
-
-        Finish(path, made);
+        if (_files.TryAdd(path, State.Asked)) Make(path, make);
     }
 
     /// <summary>The file is finished, one way or the other.</summary>
@@ -228,8 +284,8 @@ internal sealed class MadeFiles
 /// <c>CharacterAppearance.Build</c>. For a female look whose side entry has a chest or navel step, the body's colour map, its
 /// normal map and its strong and skinny normal maps, and for the chest each vest layer's two maps, are replaced by flattened
 /// copies (<see cref="ChestFlatten"/>), exactly as the patch's <c>ChestFlatHook.Apply</c> did. Changed against the patch: the step
-/// comes from the side table and not from a record key, the copies lie in this mod's own cache folder, and a source file is
-/// found by this file's own rule.
+/// comes from the side table and not from a record key, the copies lie in this mod's own cache folder, a source file is
+/// found by this file's own rule, and where and how far a chest is flattened comes from the model of her body (V178).
 /// <para>
 /// The hook knows no world and answers the same for the same arguments (3.6, "In a world that was never told ready"). It runs
 /// on the engine's threads, outside the core's catch, so each part has its own: it logs once and leaves the engine's result.
@@ -253,7 +309,7 @@ internal static class SkinMaps
 
     private static MethodInfo?[] _setters = new MethodInfo?[Setters.Length];
     private static volatile bool _available;
-    private static int _missingLogged, _faultLogged, _firstLogged, _sourceLogged;
+    private static int _missingLogged, _faultLogged, _firstLogged, _sourceLogged, _shirtLogged, _searchLogged, _unmadeLogged;
     private static string _cache = "", _modFolder = "";
 
     // What a path of a record names on disk, and the name of its copy: asked of the disk once in a session, so that a look
@@ -261,6 +317,10 @@ internal static class SkinMaps
     private static readonly ConcurrentDictionary<(string Root, string File), string?> Sources = new();
     private static readonly ConcurrentDictionary<(string Source, FlattenKind Kind, int Step, FlattenRegion Region), string> Targets = new();
     private static Lazy<Dictionary<string, string>>? _byName;
+
+    // The maps of shirts that Sources does not have, with what the other mods' folders have for them; also asked once in a session.
+    private static readonly ConcurrentDictionary<(string Root, string File), string?> Shirts = new();
+    private static int _shirtSearch = -1;
 
     /// <summary>The made files and the waiting records of this session. The face skin uses the same one.
     /// It holds nothing about a world: a file on disk is finished whatever is loaded.</summary>
@@ -291,7 +351,13 @@ internal static class SkinMaps
     internal static bool InPlace
     {
         get => _inPlace;
-        set => _inPlace = value;
+        set
+        {
+            _inPlace = value;
+
+            // What a scenario finds made must not depend on how far the files made ahead have come.
+            if (value) Files.StopAhead();
+        }
     }
 
     private static volatile bool _inPlace;
@@ -335,14 +401,46 @@ internal static class SkinMaps
             if (_missingLogged != 0) return;
 
             _cache = LoadCaches.Folder(ModId, "skin-maps");
-            int found = FindMade(_cache, Files);
+            Open(_cache, Files);
             _available = true;
-            if (found > 0) Say($"[cok] skin maps: {found} made earlier");
         }
         catch (Exception e)
         {
             Missing($"{Member} ({e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")})");
         }
+    }
+
+    /// <summary>The cache folder at the start: what no look asks for any more goes, what is whole goes into the table.</summary>
+    internal static void Open(string folder, MadeFiles files)
+    {
+        int outdated = DropOutdated(folder);
+        if (outdated > 0) Say($"[cok] skin maps: {outdated} of an earlier version deleted");
+        int found = FindMade(folder, files);
+        if (found > 0) Say($"[cok] skin maps: {found} made earlier");
+    }
+
+    /// <summary>
+    /// Deletes the copies of a chest an earlier version of the mod made: no look asks for their names again, and each is over 5 MB.
+    /// Choice: the design has this rule for the face's files (design/faceskin.md 3.9: "files with another algorithm version are deleted") and
+    /// none for the body's, whose arithmetic had not changed before unit look-21. The other possibility is to leave them for good.
+    /// </summary>
+    internal static int DropOutdated(string folder)
+    {
+        if (!Directory.Exists(folder)) return 0;
+
+        int dropped = 0;
+        foreach (string path in Directory.EnumerateFiles(folder, "*.dds").Where(static p => ChestFlatten.IsOutdated(Path.GetFileName(p))).ToArray())
+            try
+            {
+                File.Delete(path);
+                dropped++;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Somebody holds it: it costs its bytes until the next start.
+            }
+
+        return dropped;
     }
 
     /// <summary>
@@ -400,9 +498,12 @@ internal static class SkinMaps
         _cache = cache;
         _modFolder = modFolder;
         Sources.Clear();
+        Shirts.Clear();
         Targets.Clear();
         _byName = null;
-        _missingLogged = _faultLogged = _firstLogged = _sourceLogged = 0;
+        _missingLogged = _faultLogged = _firstLogged = _sourceLogged = _shirtLogged = _searchLogged = _unmadeLogged = 0;
+        Judged.Clear();
+        _shirtSearch = -1;
         for (int i = 0; i < Setters.Length; i++) _setters[i] ??= AccessTools.PropertySetter(typeof(CharacterAppearance), Setters[i]);
     }
 
@@ -426,6 +527,7 @@ internal static class SkinMaps
     internal static class BuildHook
     {
         private static MethodBase? _target;
+        private static int _clothesLogged;
 
         internal static bool Find()
         {
@@ -438,10 +540,37 @@ internal static class SkinMaps
 
         private static MethodBase TargetMethod() => _target!;
 
+        // A fault here leaves the options as the engine gave them.
+        private static void Prefix(ref CharacterOptions? options)
+        {
+            try
+            {
+                options = InfantClothes.Dressed(options);
+            }
+            catch (Exception e)
+            {
+                Clothes(e);
+            }
+        }
+
+        private static void Clothes(Exception e)
+        {
+            if (Interlocked.Exchange(ref _clothesLogged, 1) == 0) Say($"[cok] look failed: an infant's clothes: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
+        }
+
         // Each part has its own catch, so that a fault in one does not take the other away (design/look.md 3.6).
         private static void Postfix(string installRoot, CharacterAppearance __result)
         {
             if (__result is null) return;
+
+            try
+            {
+                InfantClothes.Wrap(__result);
+            }
+            catch (Exception e)
+            {
+                Clothes(e);
+            }
 
             if (_available)
             {
@@ -481,20 +610,20 @@ internal static class SkinMaps
         if (!c.Female || c.Animal is not null || c.Body?.Record is not { } record || LookSides.Of(record) is not { } side) return;
 
         // 2. A girl's chest, or a pregnant woman's navel: one region a look; no child is pregnant.
-        FlattenRegion region = side.ChestStep > 0 ? FlattenRegion.Chest : FlattenRegion.Navel;
-        int step = Math.Min(region == FlattenRegion.Chest ? side.ChestStep : side.NavelStep, Steps);
+        bool chest = side.ChestStep > 0;
+        FlattenRegion region = !chest ? FlattenRegion.Navel : side.Shek ? FlattenRegion.ChestShek : FlattenRegion.Chest;
+        int step = Math.Min(chest ? side.ChestStep : side.NavelStep, Steps);
         if (step <= 0) return;
 
         // What the look names, each with the file it is made from and the name of its copy. One entry a copy: a race may name
         // one file for two maps.
         var wanted = new List<(string Target, string Source, FlattenKind Kind)>();
 
-        int Want(string? file, FlattenKind kind)
+        int Want(string? file, FlattenKind kind, bool shirt = false)
         {
-            if (string.IsNullOrEmpty(file) || Source(installRoot, file) is not { } source) return -1;
+            if (string.IsNullOrEmpty(file) || (shirt ? ShirtSource(installRoot, file) : Source(installRoot, file)) is not { } source) return -1;
 
-            string target = Targets.GetOrAdd((source, kind, step, region),
-                static (key, cache) => Path.Combine(cache, ChestFlatten.CacheName(key.Source, key.Kind, Strength(key.Step), key.Region)), _cache);
+            string target = Target(source, kind, step, region);
             int at = wanted.FindIndex(w => string.Equals(w.Target, target, StringComparison.OrdinalIgnoreCase));
             if (at >= 0) return at;
 
@@ -510,8 +639,8 @@ internal static class SkinMaps
             Want(c.BodyNormalStrong, FlattenKind.BodyNormal), Want(c.BodyNormalSkinny, FlattenKind.BodyNormal),
         ];
         var vests = new List<(int Index, int Diffuse, int Normal)>();
-        for (int i = 0; region == FlattenRegion.Chest && i < c.BodyLayers.Count; i++)
-            vests.Add((i, Want(c.BodyLayers[i].Diffuse, FlattenKind.Diffuse), Want(c.BodyLayers[i].Normal, FlattenKind.VestNormal)));
+        for (int i = 0; chest && i < c.BodyLayers.Count; i++)
+            vests.Add((i, Want(c.BodyLayers[i].Diffuse, FlattenKind.Diffuse, shirt: true), Want(c.BodyLayers[i].Normal, FlattenKind.VestNormal, shirt: true)));
 
         float strength = Strength(step);
         bool Unknown((string Target, string Source, FlattenKind Kind) w) => !Files.IsMade(w.Target) && !Files.IsFailed(w.Target);
@@ -537,9 +666,16 @@ internal static class SkinMaps
 
             c.BodyLayers[index] = layer with { Diffuse = Made(diffuse) ?? layer.Diffuse, Normal = Made(normal) ?? layer.Normal };
             any = true;
+
+            string? brought = Made(diffuse) is not null ? OfAnotherMod(installRoot, layer.Diffuse) : null;
+            brought ??= Made(normal) is not null ? OfAnotherMod(installRoot, layer.Normal) : null;
+            if (brought is not null && Interlocked.Exchange(ref _shirtLogged, 1) == 0)
+                Say($"[cok] first skin map of another mod's shirt: {brought}, chest step {step}; the first search in the mods' folders took {_shirtSearch} ms");
         }
 
         if (any) Interlocked.Increment(ref _swapped);
+        if (chest && wanted.Find(static w => Files.IsFailed(w.Target)) is { Source: { } unmade } && Interlocked.Exchange(ref _unmadeLogged, 1) == 0)
+            Say($"[cok] skin maps: no copy of {Path.GetFileName(unmade)} could be made; a girl is drawn with the game's own");
 
         // 4. A copy not ready leaves the game's file in place. The record goes on the list first and the files are asked for
         // second, or a file finished in between would wake nobody (design/faceskin.md 3.6, point 5).
@@ -552,9 +688,51 @@ internal static class SkinMaps
         }
         else if (any && Interlocked.Exchange(ref _firstLogged, 1) == 0)
         {
-            Say($"[cok] first skin map: {(region == FlattenRegion.Chest ? "chest" : "navel")} step {step}");
+            Say($"[cok] first skin map: {(chest ? "chest" : "navel")} step {step}");
         }
     }
+
+    /// <summary>The full path of the copy of a source file for a step.</summary>
+    private static string Target(string source, FlattenKind kind, int step, FlattenRegion region) => Targets.GetOrAdd((source, kind, step, region),
+        static (key, cache) => Path.Combine(cache, ChestFlatten.CacheName(key.Source, key.Kind, Strength(key.Step), key.Region)), _cache);
+
+    // Whether a look lacks a copy, settled when it is first asked about: it stays what it is, and another look takes its place.
+    private static readonly ConditionalWeakTable<CharacterAppearance, object> Judged = new();
+    private static readonly object LacksOne = new(), LacksNone = new();
+
+    /// <summary>
+    /// Whether this is a girl's look that was built while a copy of her body's or her shirt's maps was not made yet, so that the grown woman's paint is
+    /// on it (V233). Asked by her record: the look the engine draws is a copy of the built one (<c>WithSimulationBulges</c>), and both have that.
+    /// Choice: her face files do not count. The decision is about the painted chest, and calls only the flattened files copies.
+    /// </summary>
+    internal static bool Lacks(CharacterAppearance look) => _available && look.Female && ReferenceEquals(Judged.GetValue(look, static l =>
+        l.Body?.Record is { } record && LookSides.Of(record) is { ChestStep: > 0 } && Files.Waits(record, _cache) ? LacksOne : LacksNone), LacksOne);
+
+    /// <summary>
+    /// The copies any girl of these peoples needs whatever she wears, at every step of the chest, the youngest girls' first (V233, point 3). A shirt's are
+    /// made when a girl first wears it. A map that is not found is passed over without a word: the first look that names it says so.
+    /// </summary>
+    internal static IEnumerable<(string Path, Func<bool> Make)> Ahead(string installRoot, IReadOnlyList<(GameRecord Race, bool Shek)> races)
+    {
+        if (!_available) yield break;
+
+        for (int s = Steps; s > 0; s--)
+            foreach ((GameRecord race, bool shek) in races)
+                foreach ((string field, FlattenKind kind) in BodyFields)
+                {
+                    if (race.GetPath(field) is not { Length: > 0 } file || Source(installRoot, file, quiet: true) is not { } source) continue;
+
+                    (int step, FlattenRegion region) = (s, shek ? FlattenRegion.ChestShek : FlattenRegion.Chest);
+                    string target = Target(source, kind, step, region);
+                    yield return (target, () => Make(target, source, kind, Strength(step), region));
+                }
+    }
+
+    /// <summary>Where a race names its women's body maps (<c>CharacterAppearance.Build</c>), in the order of <see cref="Setters"/>.</summary>
+    private static readonly (string Field, FlattenKind Kind)[] BodyFields =
+    [
+        ("body texture female", FlattenKind.Diffuse), ("nm female", FlattenKind.BodyNormal), ("nm female strong", FlattenKind.BodyNormal), ("nm female skinny", FlattenKind.BodyNormal),
+    ];
 
     /// <summary>On a worker: the copy in place, whole. A file of that name that is not whole was not given to the engine (the
     /// table is filled from whole files only), so it may be replaced.</summary>
@@ -578,14 +756,73 @@ internal static class SkinMaps
     /// The file a record's path names (design/look.md 3.6): under the install, then in this mod's folder, then by bare name in
     /// both. The engine does this through its asset locator, which a code mod is not handed; this is the mod's own copy of the
     /// rule for the files involved. Null when nothing is found: the game's map stays, and one line says so once.
+    /// The folders of other mods are not searched here: a body's or a head's own map that another mod replaces is not followed.
     /// </summary>
     /// <param name="quiet">Say nothing when it is not found: the face skin asks for files whose absence has its own rule.</param>
     internal static string? Source(string installRoot, string file, bool quiet = false)
     {
         string? source = Sources.GetOrAdd((installRoot, file), Find);
-        if (source is null && !quiet && Interlocked.Exchange(ref _sourceLogged, 1) == 0)
-            Say($"[cok] skin maps: '{file}' not found on disk; the game's map stays");
+        if (source is null && !quiet) NotFound(file);
         return source;
+    }
+
+    private static void NotFound(string file)
+    {
+        if (Interlocked.Exchange(ref _sourceLogged, 1) == 0) Say($"[cok] skin maps: '{file}' not found on disk; the game's map stays");
+    }
+
+    /// <summary>
+    /// The file of a shirt's map (a vest layer's): as <see cref="Source"/>, and only where that finds nothing, in the folders of the enabled
+    /// mods. A shirt of a Workshop mod names its maps <c>./mods/&lt;name&gt;/...</c>, a folder that is there only for a mod installed by hand.
+    /// The file is read and never written; its copy lies in this mod's cache folder like every other.
+    /// </summary>
+    internal static string? ShirtSource(string installRoot, string file)
+    {
+        if (Source(installRoot, file, quiet: true) is { } source) return source;
+
+        string? brought = Shirts.GetOrAdd((installRoot, file), static key => InOtherMods(key.Root, key.File));
+        if (brought is null) NotFound(file);
+        return brought;
+    }
+
+    /// <summary>The file of a shirt's map when it was found in a mod's folder, else null.</summary>
+    private static string? OfAnotherMod(string installRoot, string? file) =>
+        file is not null && Shirts.TryGetValue((installRoot, file), out string? brought) ? brought : null;
+
+    private static string? InOtherMods(string installRoot, string file)
+    {
+        var watch = Stopwatch.StartNew();
+        string? found = null;
+        try
+        {
+            found = AsTheEngineDraws(installRoot, file);
+        }
+        catch (Exception e)
+        {
+            // Whatever it is, also a member that a release of Meitou took away: the shirt keeps its map, and the body's maps are not lost with it.
+            if (Interlocked.Exchange(ref _searchLogged, 1) == 0)
+                Say($"[cok] skin maps: the other mods could not be searched: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
+        }
+
+        Interlocked.CompareExchange(ref _shirtSearch, (int)watch.ElapsedMilliseconds, -1);
+        return found;
+    }
+
+    /// <summary>
+    /// The engine's own search, so that among several mods the file it draws is the one that is copied: the bare name, the last mod of the list
+    /// first within a resource group, then the file an enabled mod rebinds that one to (AssetLocator.Search and Rebound).
+    /// Choice: the engine's index of the enabled mods' files is asked, and the folders of <c>RegistryLoader.EnabledMods</c> are not listed here.
+    /// The engine makes that index once at its start and shares it (GameResources.For), so nothing is listed again where looks are built, and
+    /// its order need not be written a second time. The other possibility is a list of this mod's own, made at the first such shirt.
+    /// </summary>
+    // Not inlined: a member that is missing then throws at the call, inside the catch above.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? AsTheEngineDraws(string installRoot, string file)
+    {
+        var engine = new AssetLocator(GameInstall.Open(installRoot));
+
+        // Asked first, because the engine's search would go on through the whole data folder, which Source has done.
+        return engine.Configured.Contains(Path.GetFileName(file.Replace('\\', '/'))) ? engine.Find(file) : null;
     }
 
     private static string? Find((string Root, string File) key)

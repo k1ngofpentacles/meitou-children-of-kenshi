@@ -1,3 +1,4 @@
+using System.Text;
 using Meitou.Localisation;
 
 namespace MeitouChildrenOfKenshi;
@@ -76,6 +77,51 @@ public sealed class ListFiles(SettingsStore store, Action<string> log)
         foreach (string line in reading.Log) say(line);
         store.SetLists(reading);
         return reading;
+    }
+
+    /// <summary>
+    /// Writes the lists of the originals' settings file into the player's <c>lists.txt</c> (design/interface.md 3.7, step 7), each only
+    /// where the file still has the shipped one. The headings whose list is the player's own are left alone and returned. Null, with a
+    /// line in the log, when the file could not be read or written: then nothing in it has changed.
+    /// </summary>
+    /// <param name="lists">By heading, each list as <see cref="ListReading.Of"/> gives it.</param>
+    public IReadOnlySet<string>? Import(IReadOnlyDictionary<string, object> lists, Action<string> say)
+    {
+        try
+        {
+            if (OwnPath is not { } path) throw new IOException("the mod has no data folder");
+
+            // Strict: bytes that are no text would come back as question marks in the player's own comments.
+            string old;
+            Encoding encoding;
+            using (var reader = new StreamReader(path, new UTF8Encoding(false, throwOnInvalidBytes: true), detectEncodingFromByteOrderMarks: true))
+            {
+                old = reader.ReadToEnd();
+                encoding = reader.CurrentEncoding;
+            }
+
+            HashSet<string> own = [.. lists.Keys.Where(heading => !ListFile.StillShipped(old, heading))];
+            string text = old;
+            foreach ((string heading, object list) in lists)
+            {
+                if (!own.Contains(heading)) text = ListFile.Put(text, heading, list);
+            }
+
+            if (text != old)
+            {
+                // Beside it and then named, as in ReadOwn: a writing that fails half-way leaves the player's file whole.
+                string aside = path + ".new";
+                File.WriteAllText(aside, text, encoding);
+                File.Move(aside, path, overwrite: true);
+            }
+
+            return own;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            say($"config: the lists could not be written into {ListFile.FileName}: {e.Message.ReplaceLineEndings(" ")}");
+            return null;
+        }
     }
 
     /// <summary>The page's button "Read lists.txt again". It runs on the interface thread, so it only sets a flag.</summary>

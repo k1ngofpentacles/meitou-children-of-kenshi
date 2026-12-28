@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using Meitou.Content;
 using Meitou.Lua;
 using MoonSharp.Interpreter;
@@ -11,17 +13,21 @@ namespace MeitouChildrenOfKenshi;
 /// <param name="Holds">Which settings of the table that have an original key are this file's.</param>
 public sealed record ConfigFile(string Name, string Mod, Func<SettingInfo, bool> Holds)
 {
+    /// <summary>The lists of the file: the original's key, and the heading of <c>lists.txt</c> the list belongs under.</summary>
+    public IReadOnlyList<(string Key, string Heading)> Lists { get; init; } = [];
+
     /// <summary>The settings of the file, in the order of the table of design/interface.md 3.5.</summary>
     public IEnumerable<SettingInfo> Settings => SettingsSnapshot.All.Where(info => info.OriginalKey is not null && Holds(info));
 }
 
 /// <summary>
-/// The one-time import of the settings file a player has from the originals (design/interface.md 3.7; answer 80; V76 d; unit 3). The
-/// file is only read. With a settings page its values count at once, wait for the first frame and are then given to the page, which
-/// keeps them; the file's name then goes into <c>imported.txt</c>, so that the next start leaves it alone. Without a page, and with
-/// <c>cok-config-import</c>, they are entries of the overlay beside the typed values, and no mark is written.
+/// The one-time import of the settings files a player has from the originals (design/interface.md 3.7; answer 80; V76 d; units 3 and
+/// 11). The files are only read. With a settings page their values count at once, wait for the first frame and are then given to the
+/// page, which keeps them; the file's name then goes into <c>imported.txt</c>, so that the next start leaves it alone. Without a page,
+/// and with <c>cok-config-import</c>, they are entries of the overlay beside the typed values, and no mark is written. The lists of a
+/// start go into the player's <c>lists.txt</c>; those of the command hold until that file is next read.
 /// </summary>
-public sealed class ConfigImport(SettingsStore store, Action<string> log)
+public sealed class ConfigImport(SettingsStore store, ListFiles files, Action<string> log)
 {
     public const string MarkFile = "imported.txt";
 
@@ -35,17 +41,23 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
     /// <summary>The growth script's file: the growth time and the six values of <c>statEnd</c>.</summary>
     public static ConfigFile ChildrenOfKenshi { get; } = new("CK_Config.lua", "ChildrenOfKenshi", static info => IsGrowth(info.OriginalKey!));
 
-    /// <summary>The Bloodlines file: every other key. Its settings come to the page in stage 2, and its lists are not read here.</summary>
-    public static ConfigFile Bloodlines { get; } = new("BL_Config.lua", "ChildrenOfKenshi_Bloodlines", static info => !IsGrowth(info.OriginalKey!));
+    /// <summary>The Bloodlines file: every other key, and the four lists. <c>infantStage</c> is among the keys although the originals
+    /// have none for the carried days: it is the name the earlier patch planned, for this file (V137).</summary>
+    public static ConfigFile Bloodlines { get; } = new("BL_Config.lua", "ChildrenOfKenshi_Bloodlines", static info => !IsGrowth(info.OriginalKey!))
+    {
+        Lists =
+        [
+            ("conceptionHourlyChance", ListFile.HourlyHeading), ("fertilitySayLines", ListFile.FertilityHeading),
+            ("conceptionSayLines", ListFile.ConceptionHeading), ("conceptionSayLinesExplicit", ListFile.ExplicitHeading),
+        ],
+    };
 
-    /// <summary>The files that are imported.
-    /// Choice: only the first in stage 1 (design/interface.md 1: "BL_Config.lua is not read in stage 1"), for the command too. Interface
-    /// unit 11 adds the other, with its lists. Every setting of a file named here must be on the page, which keeps its value.</summary>
-    public static IReadOnlyList<ConfigFile> Files { get; } = [ChildrenOfKenshi];
+    /// <summary>The files that are imported. Every setting of a file named here must be on the page, which keeps its value.</summary>
+    public static IReadOnlyList<ConfigFile> Files { get; } = [ChildrenOfKenshi, Bloodlines];
 
     private static bool IsGrowth(string key) => key == "growthDays" || key.StartsWith(StatPrefix, StringComparison.Ordinal);
 
-    // What the first frame still has to do: the files to mark. Null: nothing.
+    // What the first frame still has to do: give the imported values to the page, and mark these files. Null: nothing.
     private List<string>? _toMark;
 
     /// <summary>The player's own <c>imported.txt</c>; null where there is no data folder: then no import runs at the start.</summary>
@@ -70,10 +82,13 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
             {
                 if (done.Contains(file.Name)) continue;
 
-                if (!Take(file, fromTest ? testFolder : folderOf(file.Mod), log, atStart: true) || !store.HasPage) continue;
+                bool finished = Take(file, fromTest ? testFolder : folderOf(file.Mod), log, atStart: true);
+                if (!store.HasPage) continue;
 
                 // Choice: a file that cannot be used waits for the first frame with its mark too, so that there is one place that marks.
-                (_toMark ??= []).Add(file.Name);
+                // A file whose lists could not be written gets no mark, but its values still go to the page.
+                _toMark ??= [];
+                if (finished) _toMark.Add(file.Name);
             }
         }
         catch (Exception e)
@@ -95,7 +110,7 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
         foreach (string property in store.KeepImported())
             log($"config: {SettingsSnapshot.Find(property)?.OriginalKey ?? property} left alone: changed on the settings page");
 
-        if (MarkPath is not { } mark) return;
+        if (MarkPath is not { } mark || names.Count == 0) return;
 
         HashSet<string> done = Marked(mark);
         Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
@@ -112,7 +127,7 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
         File.Exists(path) ? File.ReadAllLines(path).Select(static line => line.Trim()).Where(static line => line.Length > 0).ToHashSet(StringComparer.Ordinal) : [];
 
     /// <summary>Reads one file and takes over what it changes. True when the file is done with, read or unusable; false when it was
-    /// not there, so that a later start tries again.</summary>
+    /// not there, or its lists could not be written, so that a later start tries again.</summary>
     internal bool Take(ConfigFile file, string? folder, Action<string> say, bool atStart)
     {
         string? path = folder is null ? null : Path.Combine(folder, file.Name);
@@ -190,6 +205,49 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
             say($"config: {key} = {Show(given)}{(moved ? " set to " + Show(taken) : "")}");
         }
 
+        var lists = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach ((string key, string heading) in file.Lists)
+        {
+            known.Add(key);
+            DynValue? value = table.RawGet(key);
+            if (value is null || value.IsNil()) continue;
+
+            if (ReadList(heading, value, out string why) is not { } list)
+            {
+                Refuse(key, why);
+                continue;
+            }
+
+            // Choice: the command, whose lists replace what is in force, takes the shipped list over another one; it is the rule that
+            // V76 d gives for a value that was typed or imported before. A start compares with the player's own file further down.
+            if (ListFile.Same(list, ListFile.Shipped(heading)) && (atStart || store.Lists.Of(heading) is not { } now || ListFile.Same(now, list))) atDefault++;
+            else lists.Add(heading, list);
+        }
+
+        bool written = true;
+        if (lists.Count > 0)
+        {
+            if (atStart)
+            {
+                // Choice: a lists.txt that cannot be written: the lists hold for this run all the same, and the next start tries again.
+                IReadOnlySet<string>? own = files.Import(lists, say);
+                written = own is not null;
+                foreach (string heading in own ?? ImmutableHashSet<string>.Empty)
+                {
+                    lists.Remove(heading);
+                    alreadySet++;
+                }
+            }
+
+            // Choice: the line of a list gives its length and not its entries, which can be fifty lines.
+            foreach ((string key, string heading) in file.Lists)
+            {
+                if (lists.TryGetValue(heading, out object? list)) say($"config: {key} = {(list is ImmutableArray<double> chances ? $"{chances.Length} numbers" : $"{((ImmutableArray<string>)list).Length} lines")}");
+            }
+
+            if (lists.Count > 0) store.SetLists(lists.Aggregate(store.Lists, static (reading, entry) => reading.With(entry.Key, entry.Value)));
+        }
+
         // Choice: the line of an unknown key; a name inside statEnd is written as the keys of the table are, statEnd.<name>.
         foreach (string key in Unknown(table, "", known).Concat(stats is null ? [] : Unknown(stats, StatPrefix, known)))
             say($"config: unknown key '{key}' ignored");
@@ -197,8 +255,8 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
         if (atStart && store.HasPage) store.LayImported(values);
         else foreach ((SettingInfo info, object value) in values) store.Lay(info, value);
 
-        say($"config: {file.Name} done, {values.Count} taken, {atDefault} at default, {refused} refused, {alreadySet} already set");
-        return true;
+        say($"config: {file.Name} done, {values.Count + lists.Count} taken, {atDefault} at default, {refused} refused, {alreadySet} already set");
+        return written;
 
         // Choice: the words of this line.
         bool Unusable(string reason)
@@ -282,6 +340,49 @@ public sealed class ConfigImport(SettingsStore store, Action<string> log)
                     : "";
                 return why.Length == 0 ? number : null;
         }
+    }
+
+    /// <summary>
+    /// The originals' own check of a list, in the words of Bloodlines: 1 to 48 numbers from 0 to 1, or 0 to 50 texts. One bad entry
+    /// refuses the whole list. Null with the reason when it is not valid.
+    /// </summary>
+    internal static object? ReadList(string heading, DynValue value, out string why)
+    {
+        bool numbers = heading == ListFile.HourlyHeading;
+        (int least, int most) = numbers ? (1, ListFile.MaxChances) : (0, ListFile.MaxLines);
+        why = "";
+        if (value.Type != DataType.Table)
+        {
+            why = numbers ? "must be a list of numbers in { }" : "must be a list of text lines in { }, each line in double quotes";
+            return null;
+        }
+
+        Table table = value.Table;
+        int count = table.Length;
+        if (count < least || count > most || table.Pairs.Count(static pair => !pair.Value.IsNil()) != count)
+        {
+            why = $"must be a list of {least} to {most} {(numbers ? "numbers" : "text lines")}";
+            return null;
+        }
+
+        DynValue[] entries = [.. Enumerable.Range(1, count).Select(table.RawGet)];
+        for (int i = 0; why.Length == 0 && i < count; i++)
+        {
+            DynValue entry = entries[i];
+            if (numbers)
+            {
+                if (entry.Type != DataType.Number || !(entry.Number is >= 0 and <= 1)) why = $"entry {i + 1} must be a number from 0 to 1";
+            }
+            else if (entry.Type != DataType.String || string.IsNullOrWhiteSpace(entry.String)) why = $"line {i + 1} must be some text in double quotes";
+            else if (Encoding.UTF8.GetByteCount(entry.String) > ListFile.MaxLineBytes) why = $"line {i + 1} is too long (at most {ListFile.MaxLineBytes} characters)";
+            else if (entry.String.Any(char.IsControl)) why = $"line {i + 1} must not contain a line break or control character";
+        }
+
+        if (why.Length > 0) return null;
+        if (numbers) return entries.Select(static entry => entry.Number).ToImmutableArray();
+
+        // Choice: without the blanks at its ends, as lists.txt, where the line is kept, is read.
+        return entries.Select(static entry => entry.String.Trim()).ToImmutableArray();
     }
 
     private static IEnumerable<string> Unknown(Table table, string prefix, HashSet<string> known)

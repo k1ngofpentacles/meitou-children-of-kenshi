@@ -7,8 +7,10 @@ namespace MeitouChildrenOfKenshi;
 /// <summary>What the host side of an offered name needs: where log lines go and which folder <c>io.open</c> may read now.</summary>
 internal sealed record PreludeHost(Action<string> Line, Func<string?> ModFolder);
 
-/// <summary>One name a race or family file may use: how the host installs it, or the Lua the prelude runs for it.</summary>
-internal sealed record OfferedName(string Name, Action<LuaSandbox, PreludeHost>? Install = null, string? Lua = null);
+/// <summary>One name a race or family file may use: how the host installs it, or the Lua the prelude runs for it. A file that uses one
+/// whose Registers is false does more than register, and its mod is left to the engine's Lua host (design/registry.md 8, condition 3;
+/// decision V76 b).</summary>
+internal sealed record OfferedName(string Name, Action<LuaSandbox, PreludeHost>? Install = null, string? Lua = null, bool Registers = false);
 
 /// <summary>
 /// The names a race or family file of another mod may use besides the two registry tables and the event functions, in this one
@@ -26,8 +28,8 @@ internal static class OfferedNames
     /// <summary>In the order the prelude runs their Lua: a name that another one uses stands before it.</summary>
     internal static readonly IReadOnlyList<OfferedName> All =
     [
-        new("unpack", Lua: "unpack = unpack or table.unpack"),
-        new("bit", Lua: "bit = bit or bit32"),
+        new("unpack", Lua: "unpack = unpack or table.unpack", Registers: true),
+        new("bit", Lua: "bit = bit or bit32", Registers: true),
         new("os.clock", (s, _) => s.Expose("os", "clock", _ => DynValue.NewNumber(Uptime.Elapsed.TotalSeconds))),
         new("os.date", (s, _) => s.Expose("os", "date", Date)),
         new("os.time", (s, _) => s.Expose("os", "time",
@@ -87,7 +89,7 @@ internal static class OfferedNames
         {
             host.Line(a.Count > 0 ? a[0].ToPrintString() : "");
             return DynValue.Nil;
-        })),
+        }), Registers: true),
         // Offered since decision V76 b: in the engine both return fixed tables and touch no world (Meitou.Lua/KenshiLuaApi.cs,
         // PreludeLua), and they give here what the engine's own Lua machine gives. Both can mislead a script: the two limits are
         // always 20 and 30, and the save manager always answers "not loading" and the save name "meitou".
@@ -106,6 +108,14 @@ internal static class OfferedNames
         new("KenshiLua.version", Lua: "KenshiLua.version = '1.0.0-meitou'"),
         new("KenshiLua.isMeitou", Lua: "KenshiLua.isMeitou = true"),
     ];
+
+    /// <summary>The Lua that takes every name that counts as more out of the globals and out of <c>KenshiLua</c>, into the prelude's own
+    /// tables <c>more</c> and <c>more_kl</c>, from which the notes give it to a file that reads it. A library goes as a whole.</summary>
+    internal static string Withheld { get; } = string.Join("\n", All.Where(n => !n.Registers)
+        .Select(n => n.Name.Split('.') is ["KenshiLua", { } field]
+            ? $"more_kl.{field}, KenshiLua.{field} = KenshiLua.{field}, nil"
+            : $"more.{n.Name.Split('.')[0]}, {n.Name.Split('.')[0]} = {n.Name.Split('.')[0]}, nil")
+        .Distinct());
 
     /// <summary><c>os.date(fmt)</c>: the local time with the <c>%Y %m %d %H %M %S</c> fields filled in.</summary>
     private static DynValue Date(CallbackArguments a)

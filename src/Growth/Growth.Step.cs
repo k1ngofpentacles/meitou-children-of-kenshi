@@ -38,6 +38,7 @@ public sealed partial class Growth
         _once.Clear();
         _nextDue.Clear();
         ForgetSwaps();
+        ForgetHair();
         _raceAsked.Clear();
         _limbAsked.Clear();
         NoteSkins();
@@ -103,12 +104,17 @@ public sealed partial class Growth
         }
 
         if (day >= _nextDueMin) RunDue(engine, day);
+
+        // The sweep's other half (3.10). Choice: after whatever may have ordered a race change in this very step, so that no hair is
+        // ordered for the tick in which the race changes.
+        if (tick % SweepTicks == 0) GrowHairBack(engine);
         if (_ripening.Count > 0) Ripen(day);
         _lastStepDay = day;
     }
 
     /// <summary>What steers a rule here and is not in the save (2.1): the queue of characters to consider, the ticks of joining,
-    /// the race changes under way, and the children whose skin state is still to be rolled.</summary>
+    /// the race changes under way, the children whose skin state is still to be rolled, those whose hair was asked for, and the hair
+    /// colours that wait for a <see cref="Child"/>.</summary>
     public void AddTo(ref StateHasher hasher)
     {
         hasher.Add(_queue.Count);
@@ -125,6 +131,7 @@ public sealed partial class Growth
         hasher.Add(joins);
         AddSwapsTo(ref hasher);
         AddSkinsTo(ref hasher);
+        AddHairTo(ref hasher);
     }
 
     // ---- the queue of Consider ---------------------------------------------------------------------------------------------------
@@ -147,8 +154,15 @@ public sealed partial class Growth
                 world.Failed("growth of a character", e);
             }
 
-            if (stays) _queue[kept++] = id;
-            else _queued.Remove(id);
+            if (stays)
+            {
+                _queue[kept++] = id;
+                continue;
+            }
+
+            // A chosen hair colour waits no longer than its place in the queue (3.10).
+            _queued.Remove(id);
+            _hairWaiting.Remove(id);
         }
 
         _queue.RemoveRange(kept, count - kept);

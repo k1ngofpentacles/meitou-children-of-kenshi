@@ -5,14 +5,13 @@ using Meitou.Modding;
 namespace MeitouChildrenOfKenshi;
 
 /// <summary>
-/// Looks for the original mods and for the old patch beside this one (design/data.md 7). The engine cannot refuse the originals,
+/// Looks for the original mods beside this one (design/data.md 7). The engine cannot refuse them,
 /// because they have no <c>meitou.json</c>: their data is loaded twice, so the player is told. The mod runs on in every case. Made
 /// once in <c>Mod.Initialize</c>, outside any world.
 /// </summary>
 internal sealed class CoexistenceGuard
 {
-    private const string Main = "ChildrenOfKenshi", Bloodlines = "ChildrenOfKenshi_Bloodlines", Patch = "MeitouBloodlinesPatch",
-        OwnFile = "MeitouChildrenOfKenshi.mod";
+    private const string Main = "ChildrenOfKenshi", Bloodlines = "ChildrenOfKenshi_Bloodlines", OwnFile = "MeitouChildrenOfKenshi.mod";
 
     private static readonly string[] Originals = [Main, Bloodlines];
 
@@ -32,7 +31,6 @@ internal sealed class CoexistenceGuard
         (string Name, int At)[] enabled = [.. Originals.Select(name => (name, IndexOf(files, name + ".mod"))).Where(static o => o.Item2 >= 0).OrderBy(static o => o.Item2)];
         EnabledOriginals = [.. enabled.Select(static o => o.Name)];
         _below.UnionWith(enabled.Where(o => o.At > own).Select(static o => o.Name));
-        PatchEnabled = IndexOf(files, Patch + ".mod") >= 0;
 
         string[]? onDisk = null;
         try
@@ -45,8 +43,6 @@ internal sealed class CoexistenceGuard
         }
 
         _installedKnown = onDisk is not null;
-        // Choice: only the originals get a "found:" line; the old patch, installed and not enabled, gets none. design/data.md 7.1 E
-        // speaks of "an original", 7.3 of "one line per mod found".
         IdleOriginals = [.. Originals.Where(name => !EnabledOriginals.Contains(name) && onDisk?.Contains(name, StringComparer.OrdinalIgnoreCase) == true)];
     }
 
@@ -55,8 +51,6 @@ internal sealed class CoexistenceGuard
 
     /// <summary>The originals that are installed and not enabled.</summary>
     public IReadOnlyList<string> IdleOriginals { get; }
-
-    public bool PatchEnabled { get; }
 
     /// <summary>The last part of the <c>loaded:</c> line (7.3).</summary>
     public string Summary => EnabledOriginals.Count > 0 ? "ENABLED"
@@ -97,7 +91,6 @@ internal sealed class CoexistenceGuard
                 : $"[cok] conflict: {name}.mod is enabled above this mod; its data is loaded twice. Turn it off in the launcher; it may stay installed.");
         }
 
-        if (PatchEnabled) logError($"[cok] conflict: {Patch} is enabled; the game refused it because this mod replaces it. Turn it off in the launcher.");
         foreach (string name in IdleOriginals) log($"[cok] found: {name}.mod is installed but not enabled; that is fine.");
     }
 

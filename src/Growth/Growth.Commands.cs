@@ -58,11 +58,12 @@ public sealed partial class Growth
         Dictionary<string, float> rule = Merged(child, body);
         if ((t0 ?? Estimate(entry.Growth, rule, body.Female)) is not double start) return $"no slider of race {body.RaceId} could be read";
 
-        child ??= Make(lasting, body);
+        child ??= MakeSeen(id, lasting, body);
         foreach ((string name, float value) in rule) child.Rule.TryAdd(name, value);
 
         // Choice: the mark of a failed race change and a try of this session go with the new tagging; section 8 says only that
         // the command works on a grown child still in a child race.
+        bool stopped = child.Has(ChildFlags.GrowthOff);
         child.Set(ChildFlags.GrowthOff | ChildFlags.SwapFailed, false);
         _tries.Remove(lasting);
         if (start >= GrownAt)
@@ -72,6 +73,8 @@ public sealed partial class Growth
             return null;
         }
 
+        // Drawn as a child of the world, it grows on towards the adult of that drawing, as with row R9 (V217). After cok-untag it is rolled for anew.
+        if (!stopped) StrangerMarks.GiveOpen(body.Look, child);
         Tag(engine, child, body, entry, start);
         return null;
     }
@@ -126,7 +129,7 @@ public sealed partial class Growth
             {
                 // Choice: a character of a child race that growth has not met yet is taken up here, as rows R7 and R9 would, and
                 // then finished; section 8 names only children that exist.
-                child = Make(lasting, body);
+                child = MakeSeen(id, lasting, body);
                 foreach ((string name, float value) in Merged(child, body)) child.Rule.TryAdd(name, value);
             }
         }
@@ -159,6 +162,24 @@ public sealed partial class Growth
         engine.OrderRace(id, raceId);
         _raceAsked.Add((call, id, raceId, engine.Tick));
         return null;
+    }
+
+    /// <summary>The part <c>targets</c> of <c>cok-odds</c>: the adult target of one slider, rolled by the rule itself for a child that has
+    /// no goal from its parents and is in no table.
+    /// Choice: a race that has the slider twice, once for each sex, is asked for the first of the two; the words name no sex.</summary>
+    internal Func<long, OddsDraw> OddsOfTarget(string race, string slider, Dice dice)
+    {
+        if ((world.Races.ByKey(race) ?? world.Races.ByChildRace(race))?.Growth is not { } growth) throw new CommandError($"no race '{race}' (cok-races)");
+        if (growth.Sliders.FirstOrDefault(s => s.Name == slider) is not { } asked)
+            throw new CommandError($"'{race}' has no slider '{slider}' (sliders: {string.Join(", ", growth.Sliders.Select(static s => s.Name).Distinct())})");
+
+        GrowthEntry alone = growth with { Sliders = [asked] };
+        return entity =>
+        {
+            var child = new Child(entity) { Female = asked.Sex == SliderSex.Female, RollKind = DrawKind.TargetRoll, RollEntity = entity, RollIndex = 0 };
+            RollTargets(child, alone, seed: null, dice);
+            return new OddsDraw(child.Target[slider]);
+        };
     }
 
     private void TellRaces(IGrowthWorld engine)

@@ -11,7 +11,7 @@ internal sealed partial class LookQueue
 {
     private readonly Dictionary<CharacterId, Child> _strangers = [];
     private readonly Queue<CharacterId> _strangersDue = [];
-    private bool _firstStrangerTold;
+    private bool _firstStrangerTold, _firstKeyedTold;
 
     /// <summary><c>cok-strangers off</c>: nobody outside the squad is drawn, for a test that fixes what a recruit gets.</summary>
     internal bool StrangersOff { get; set; }
@@ -27,6 +27,35 @@ internal sealed partial class LookQueue
         ChildLook.TakeBase(child, _world.Races.ByChildRace(child.RaceKey), body.Record!);
         _strangers[id] = child;
         _strangersDue.Enqueue(id);
+        return true;
+    }
+
+    /// <summary>Whether a look of this child of the world is still to be drawn here: its first, or the one with a painted file that is finished now.
+    /// The meeting waits for it (design/npc.md 4.3).</summary>
+    internal bool StrangerWaits(CharacterId id) => !StrangersOff && _strangersDue.Contains(id);
+
+    /// <summary>
+    /// A child of the world was met (design/npc.md 4.3): what its record says of itself is kept, as for any child the model first sees (design/look.md
+    /// 2.1), and the look it was given here is from now on the look of this <see cref="Child"/>, so that nothing is drawn at the meeting and the
+    /// load path finds it. Its age is the drawn one: no model age ever falls. Whether it had one. A child held in Early Childhood, which only the import can
+    /// bring, was drawn as one by its keys and goes on from there.
+    /// Choice: one that is held now and was drawn as a growing child, because its keys were not there or could not be read, does not keep that look: it is of at least
+    /// the age a hold ends at, and as its own it would keep the child at that age for the whole hold.
+    /// </summary>
+    internal bool Met(Child child)
+    {
+        if (Engine is not { } engine || Loaded(child, engine) is not { } body) return false;
+
+        Enter(child, body);
+        if (!_strangers.Remove(body.Id, out Child? stranger) || stranger.Model is not { Drawn: { } look } was
+            || (child.Phase == Phase.Held && stranger.Phase != Phase.Held)) return false;
+
+        ChildModelState m = child.Model;
+        (m.Age, m.DrawnAge) = (Math.Max(m.Age, was.Age), Math.Max(m.DrawnAge, was.DrawnAge));
+        if (child.Phase == Phase.Growing) (m.GrowthR, m.T0) = (m.GrowthR ?? was.GrowthR, m.T0 ?? was.T0);
+        if (child.Phase == Phase.Held) (m.HeldSeen, m.HoldR, m.A0, m.P0) = (was.HeldSeen, was.HoldR, was.A0, was.P0);
+        (m.HasDrawn, m.Drawn, m.Record, m.DrawnStrength) = (true, look, body.Record, _world.Settings.FaceStrength);
+        _world.Touch();
         return true;
     }
 
@@ -80,6 +109,13 @@ internal sealed partial class LookQueue
         engine.SetLayers(id, look.Layers);
         child.Model.Drawn = look;
         StrangersDrawn++;
+        if (child.Model.FromImport && !_firstKeyedTold)
+        {
+            _firstKeyedTold = true;
+            _world.Log(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"first child of the world drawn by its Kenshi keys: '{body.Name}' {(child.Female ? "girl" : "boy")} {(child.Phase == Phase.Held ? "held" : "growing")} age {look.Age:0.###}"));
+        }
+
         if (_firstStrangerTold) return true;
 
         _firstStrangerTold = true;

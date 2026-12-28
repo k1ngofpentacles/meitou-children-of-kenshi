@@ -112,7 +112,7 @@ internal sealed class KeptLooks(CokWorld world)
         // Growth tags in step 4, after this step: a child not tagged yet would have its child look taken for life.
         if (child is null) return genes is null && world.Races.ByChildRace(body.RaceId) is not null;
 
-        // Held or growing, and an infant when that phase exists.
+        // Held or growing, or an infant (decision V78 l).
         if (child.Phase != Phase.Grown) return true;
 
         // Grown one tick or more before its race changes, or kept a child by a mark.
@@ -126,22 +126,36 @@ internal sealed class KeptLooks(CokWorld world)
     /// <summary>Takes the look of this record, in place of an earlier one: only <c>cok-kept-take</c> has a second one taken.</summary>
     internal KeptLook Take(long lasting, FcsRecord record)
     {
-        var look = new KeptLook(lasting) { TakenDay = world.Clock.Day };
+        KeptLook look = LookOf(lasting, record);
+        world.Kept[lasting] = look;
+        world.Touch();
+        return look;
+    }
+
+    /// <summary>
+    /// What a kept look taken of this record now would hold, without keeping it: <see cref="ParentValues.Read"/> reads a parent that
+    /// has none by the same rules (design/conception.md 2.3).
+    /// </summary>
+    /// <param name="lasting">Null: a character without a lasting id. It is in no table, and a founder's roll is keyed by the id, so
+    /// none is made and the skin state stays unknown.</param>
+    internal KeptLook LookOf(long? lasting, FcsRecord record)
+    {
+        var look = new KeptLook(lasting ?? 0) { TakenDay = world.Clock.Day };
         foreach ((string name, float value) in record.Floats)
         {
             if (!LegacyKeys.IsLegacy(name)) look.Floats[name] = value;
         }
 
-        if (world.Women.TryGetValue(lasting, out Cycle? cycle)) OwnShape(look.Floats, cycle);
         if (record.Vector3S.TryGetValue("Skin Tone", out var skin)) look.Skin = skin;
         if (record.Strings.TryGetValue("head", out string? head)) look.Head = head;
+        if (lasting is not long id) return look;
+
+        if (world.Women.TryGetValue(id, out Cycle? cycle)) OwnShape(look.Floats, cycle);
 
         // A skin state in the genes counts instead of a founder's.
-        if (!world.Genes.TryGetValue(lasting, out Genes? genes) || genes.Freckles is null)
-            FaceCurves.RollFounder(world.Dice, lasting, look.Floats, look.Skin, look);
+        if (!world.Genes.TryGetValue(id, out Genes? genes) || genes.Freckles is null)
+            FaceCurves.RollFounder(world.Dice, id, look.Floats, look.Skin, look);
 
-        world.Kept[lasting] = look;
-        world.Touch();
         return look;
     }
 

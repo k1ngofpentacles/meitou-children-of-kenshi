@@ -104,6 +104,10 @@ public sealed class Dice : IDiceSource
 
     public void SetLoadNumber(ulong number) => QueuedLoad = number;
 
+    /// <summary>Dice that draw what these draw now, without the lists of <c>cok-dice</c> and without the trace: <c>cok-odds</c> makes
+    /// thousands of draws and may change nothing.</summary>
+    internal Dice Apart() => new(_worldSeed, _purpose, new DiceHost { FixedLoad = LoadNumber }, _log);
+
     // ---- the three draws -------------------------------------------------------------------------------------------------------
 
     /// <summary>Kinds L and O of V73: made with the world's seed and the number of the load.</summary>

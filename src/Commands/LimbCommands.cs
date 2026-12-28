@@ -50,7 +50,8 @@ internal static class LimbCommands
 
     private static void Run(CommandCall call)
     {
-        CommandTarget who = call.Who(0);
+        // Also somebody who is nobody of the player's, by a name only it has: npc-step wounds a child of the world.
+        CommandTarget who = call.WhoOfAll(0);
         (string act, double damage, string? item) = Words(call);
         if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
 

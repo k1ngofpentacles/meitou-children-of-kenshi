@@ -13,6 +13,8 @@ public sealed class StateTables
     /// <summary>Foreign keys that turned out to be somebody known (design/state.md 6.3).</summary>
     public SortedDictionary<string, PersonId> Aliases { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The player's children and, with <see cref="Child.Npc"/> set, the children of the world the player has met. One table
+    /// in memory, two sections in the save.</summary>
     public Dictionary<long, Child> Children { get; } = [];
 
     public Dictionary<long, Cycle> Women { get; } = [];
@@ -30,6 +32,18 @@ public sealed class StateTables
     /// restart</c> gives the new, empty tables the quest of the old ones, which stays as it stands (design/state.md 4.4).</summary>
     public QuestState Quest { get; init; } = new();
 
+    /// <summary>Each stranger that came of age, by lasting id, with the day it did (design/npc.md 2.1). It tells which of
+    /// <see cref="Genes"/> belong to strangers, so that they can go when the person is gone for good.</summary>
+    public Dictionary<long, double> NpcGrown { get; } = [];
+
+    /// <summary>The day the ageing of children of the world was switched off; null while it is on (design/npc.md 4.8).
+    /// Choice: it stands here beside the other saved values, and <c>CokWorld</c> has it as a member, as <see cref="NpcGrown"/>. The
+    /// design saves it in the section npc and does not say which object holds it.</summary>
+    public double? PausedDay { get; set; }
+
+    /// <summary>Bytes after the fields of the one record of <c>npc</c>.</summary>
+    public byte[] NpcTail { get; set; } = [];
+
     // The saved part of the clock (section misc).
     public double? LastDay { get; set; }
 
@@ -41,8 +55,7 @@ public sealed class StateTables
     /// bytes that this build keeps without understanding them stays right.</summary>
     public List<string> Names { get; } = [];
 
-    /// <summary>Sections this build does not know (also <c>npc</c> until its area is built), kept as bytes and written back in
-    /// their place.</summary>
+    /// <summary>Sections this build does not know, kept as bytes and written back in their place.</summary>
     public List<UnknownSection> Unknown { get; } = [];
 
     /// <summary>Bytes a newer build left after the last record of a section this build knows, by section name.

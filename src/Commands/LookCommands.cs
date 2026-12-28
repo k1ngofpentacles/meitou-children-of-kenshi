@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Data.Characters;
 using Meitou.Simulation;
 
 namespace MeitouChildrenOfKenshi;
@@ -7,7 +8,7 @@ namespace MeitouChildrenOfKenshi;
 /// Choice: without an age <c>cok-curve</c> gives one line for each age.</summary>
 internal static class LookCommands
 {
-    private const string CurveUsage = "cok-curve <girl|boy> <key> [<age>]";
+    private const string CurveUsage = "cok-curve <girl|boy|shek-girl|shek-boy> <key> [<age>]";
 
     private static readonly Func<IReadOnlyList<string>, CommandStep> InStep4 = static _ => CommandStep.Step4;
 
@@ -28,7 +29,11 @@ internal static class LookCommands
             "computes a child's look again at the age it is drawn at and compares the character's look record, side entry and layers with it",
             CommandClass.R, LookCheck));
 
-        table.Add(new CommandSpec("cok-look-stats", "cok-look-stats", "how many looks the mod has written in this world, by reason, and what waits", CommandClass.R, Stats));
+        table.Add(new CommandSpec("cok-preg-look", "cok-preg-look <who>",
+            "shows how a woman's pregnancy is drawn: the share of the term that has passed and the belly's share by it, then what is on her now: three sliders, belly, breasts and navel, and her own three sliders as they are kept",
+            CommandClass.R, PregLook));
+
+        table.Add(new CommandSpec("cok-look-stats", "cok-look-stats [mark]", "how many looks the mod has written in this world, by reason, what waits, and the work on girls' meshes (morph); mark: the longest time counts anew after the line", CommandClass.R, Stats));
 
         table.Add(new CommandSpec("cok-age", "cok-age <who> <years>",
             "moves a child's clock to a model age of 3 to 18 years, also back, for a test", CommandClass.T,
@@ -38,7 +43,20 @@ internal static class LookCommands
             Check = static call => call.Number(1),
         });
 
-        table.Add(new CommandSpec("cok-look-part", "cok-look-part <who> <head|sculpt|chest|factors|maps|all> <on|off>",
+        table.Add(new CommandSpec("cok-baby-age", BabyUsage,
+            "draws a child as the growth model has it at 0 to 3 years, for pictures; its age stays; not saved, but a save made meanwhile holds the sliders drawn until its load", CommandClass.T,
+            call => Carry(call, (child, _) =>
+            {
+                child.Model.BabyAge = BabyAge(call);
+                call.World.Looks.Request(child.Lasting, LookReason.Changed, force: true);
+                return null;
+            }, child => $"baby-age '{call.World.NameOf(child.Lasting)}' {(child.Model.BabyAge is double years ? "= " + F(years) : "off")}"))
+        {
+            StepOf = InStep4,
+            Check = static call => BabyAge(call),
+        });
+
+        table.Add(new CommandSpec("cok-look-part", "cok-look-part <who> <head|sculpt|chest|factors|maps|all|tie|move|shape> <on|off>",
             "draws a child with or without one part of the model, for pictures; not saved", CommandClass.T,
             call => Carry(call, (child, _) =>
             {
@@ -53,13 +71,14 @@ internal static class LookCommands
             StepOf = InStep4,
             Check = static call =>
             {
-                if (call.Word(1) is not ("head" or "sculpt" or "chest" or "factors" or "maps" or "all") || call.Word(2) is not ("on" or "off"))
+                if (call.Word(1) is not ("head" or "sculpt" or "chest" or "factors" or "maps" or "all" or "tie" or "move" or "shape") || call.Word(2) is not ("on" or "off"))
                     call.Fail("usage: " + call.Spec?.Usage);
             },
         });
 
-        table.Add(new CommandSpec("cok-look-hair", "cok-look-hair <who> <style|fix>",
-            "gives a character a hair style by its record id, or with the word fix the hair colour and skin tone of the picture sheets, for a test",
+        // Choice: the word beard is not in design/look.md 6.1. Nothing else gives a grown man of this mod a beard without the editor's window.
+        table.Add(new CommandSpec("cok-look-hair", "cok-look-hair <who> <style|fix|beard <style>>",
+            "gives a character a hair style by its record id, with the word beard a beard, or with the word fix the hair colour and skin tone of the picture sheets, for a test",
             CommandClass.T, Hair)
         {
             StepOf = InStep4,
@@ -86,6 +105,10 @@ internal static class LookCommands
             "shows a character's face skin: the level, pattern and beard timing it has for life, the age it is painted for, its stages, the step of its freckles, the number of its grown eye and the share of the disc, and the files of its variant and its mask with their state",
             CommandClass.R, Skin));
 
+        table.Add(new CommandSpec("cok-creases", "cok-creases <who>",
+            "shows how far the creases of a grown face are taken off a child's face: the step of its age, its strength, and the colour sheet and relief map its head names, with the state of each that is made for it",
+            CommandClass.R, CreasesOf));
+
         table.Add(new CommandSpec("cok-skin-set", "cok-skin-set <who> level|pattern|shift <value>",
             "sets the freckle level (0 to 1), the pattern (0 to 7) or the beard timing (-1, 0, 1) of a character that has a face skin of its own, and draws it anew, for a test",
             CommandClass.T, SkinSet)
@@ -97,7 +120,7 @@ internal static class LookCommands
         table.Add(new CommandSpec("cok-skin-cache", "cok-skin-cache", "how many files of the face skin lie in the mod's cache folder, by kind, and their bytes together",
             CommandClass.R, static call =>
             {
-                (int variants, int masks, long bytes) = SkinCache.Count(FaceSkin.Cache);
+                (int variants, int masks, _, long bytes) = SkinCache.Count(FaceSkin.Cache);
                 call.Line(string.Create(CultureInfo.InvariantCulture, $"skin-cache variants={variants} masks={masks} bytes={bytes}"));
             })
         {
@@ -145,6 +168,42 @@ internal static class LookCommands
                 if (call.Word(2) is not ("on" or "off")) call.Fail("usage: " + call.Spec?.Usage);
             },
         });
+
+        // Choice: a command of its own beside cok-look-hide, and not more words in the line of cok-look-side, which many scenarios
+        // and checks read as it stands: a look written by the mod has to keep the player's choice for the hair under a hat.
+        table.Add(new CommandSpec("cok-hat-hair", "cok-hat-hair <who> [default|show|hide]",
+            "shows what the player chose for the hair under a character's headgear and what its looks have of it; with a word, chooses it by the game's own command, one tick later, for a test",
+            CommandClass.R, HairUnderHat)
+        {
+            ClassOf = static words => words.Count > 1 ? CommandClass.T : CommandClass.R,
+            StepOf = static words => words.Count > 1 ? CommandStep.Step4 : CommandStep.AtOnce,
+            Check = static call =>
+            {
+                if (call.WordOr(1) is { } word && HatHairModeOf(word) is null) call.Fail("usage: " + call.Spec?.Usage);
+            },
+        });
+    }
+
+    private static HeadgearHairMode? HatHairModeOf(string word) => word switch
+    {
+        "default" => HeadgearHairMode.Default,
+        "show" => HeadgearHairMode.Show,
+        "hide" => HeadgearHairMode.Hide,
+        _ => null,
+    };
+
+    private const string BabyUsage = "cok-baby-age <who> <years 0..3 | off>";
+
+    /// <summary>The years of <c>cok-baby-age</c>; null for the word off.</summary>
+    // Choice: outside 0 to 3 is refused. cok-look (q=) and cok-skin (age=) show the age it sets, as the drawn one.
+    private static double? BabyAge(CommandCall call)
+    {
+        if (call.Count != 2) call.Fail("usage: " + BabyUsage);
+        if (call.Word(1) == "off") return null;
+
+        double years = call.Number(1);
+        if (!(years >= 0 && years <= GrowthCurve.StartAge)) call.Fail("the baby age is 0 to 3, or off");
+        return years;
     }
 
     private static string F(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
@@ -162,6 +221,7 @@ internal static class LookCommands
     private static void Carry(CommandCall call, Func<Child, LookBody, string?> act, Func<Child, string> done)
     {
         (Child child, _, LookBody body) = ChildOf(call);
+        if (child.Phase == Phase.Infant) call.Fail(Hold.InfantError);
         if (act(child, body) is { } reason) call.Fail(reason);
 
         call.Line(done(child));
@@ -174,16 +234,23 @@ internal static class LookCommands
     private static void Look(CommandCall call)
     {
         (Child child, ILookWorld engine, LookBody body) = ChildOf(call);
+        if (child.Phase == Phase.Infant)
+        {
+            // Choice: the age it is drawn at, and beside it what no child has: its mark and its hold. A slider's name is passed over.
+            call.Line($"look '{body.Name}' phase=Infant bundle={F(body.Record is { } bundled && bundled.Floats.TryGetValue(Bundle.Key, out float step) ? step : null)} age={F(child.Model.Drawn?.Age)} eyes={(child.Model.Drawn is not { } shown ? "-" : shown.Side.EyesClosed ? "closed" : "open")} cradle={(call.Host.Cradle.Holds(body.Id) ? "yes" : "no")}");
+            return;
+        }
+
         ChildModelState m = child.Model;
         LookSide? side = body.Side;
-        bool boneNamed = ChildLook.BoneNamed(call.World.Races.ByChildRace(child.RaceKey));
-        int anchors = ChildLook.ModelNames(child.Female, boneNamed).Count(n => ChildLook.AnchorOf(child, n) is not null);
-        string line = $"look '{body.Name}' phase={child.Phase} age={F(m.Age)} q={F(m.DrawnAge)} draws={m.Draws} anchors={anchors} factors={side?.Factors.Count ?? 0} "
+        RaceEntry? race = call.World.Races.ByChildRace(child.RaceKey);
+        int anchors = ChildLook.ModelNames(child.Female, ChildLook.BoneNamed(race)).Count(n => ChildLook.AnchorOf(child, n, race) is not null);
+        string line = $"look '{body.Name}' phase={child.Phase} age={F(m.Age)} q={F(m.BabyAge ?? m.DrawnAge)} draws={m.Draws} anchors={anchors} factors={side?.Factors.Count ?? 0} "
             + $"chest={side?.ChestStep ?? 0} navel={side?.NavelStep ?? 0} layers={LayerText(engine.LayersOf(body.Id))} own={(body.OwnRecord is null ? "no" : "yes")}";
         if (call.Count > 1)
         {
             string slider = call.Rest(1);
-            (double Value, int Rule)? anchor = ChildLook.AnchorOf(child, slider);
+            (double Value, int Rule)? anchor = ChildLook.AnchorOf(child, slider, race);
             // Choice: design/look.md 6.1 has "anchor=<value and which rule 1 to 5>", and the 0 of the missing one of a pair comes from
             // none of the five (3.3): it is shown as 0/-.
             string rule1To5 = anchor is { Rule: > 0 } by ? by.Rule.ToString(CultureInfo.InvariantCulture) : "-";
@@ -198,6 +265,15 @@ internal static class LookCommands
     private static void LookCheck(CommandCall call)
     {
         (Child child, ILookWorld engine, LookBody body) = ChildOf(call);
+        // An infant whose record was lost: nothing can be worked out of it but its mark.
+        if (Infant.Lost(child))
+        {
+            float? mark = body.Record?.Floats.TryGetValue(Bundle.Key, out float has) == true ? has : null;
+            int step = call.World.Infant.StepNow(child);
+            Verdict(mark == step ? [] : [$"the bundle is {F(mark)} not {step}"]);
+            return;
+        }
+
         var bad = new List<string>();
         // Choice: design/look.md 6.1 "Recomputes at the drawn age and compares", and 3.1 point 3 "A plain slider is drawn from `Rule`, so it is
         // sampled only when the quantised age moves on": by the first alone a child drawn as the second wants is BAD after each daily
@@ -227,14 +303,40 @@ internal static class LookCommands
             }
         }
 
-        call.Line(bad.Count == 0 ? $"look-check '{body.Name}': OK" : $"look-check '{body.Name}': BAD {string.Join("; ", bad.Take(12))}");
+        Verdict(bad);
+
+        void Verdict(List<string> wrong) => call.Line(wrong.Count == 0 ? $"look-check '{body.Name}': OK" : $"look-check '{body.Name}': BAD {string.Join("; ", wrong.Take(12))}");
+    }
+
+    /// <summary><c>f</c> and <c>p</c> are worked out from the pregnancy at this moment; everything else is read off her look, so an answer in which
+    /// they do not fit together shows a step that has not been drawn. Without a pregnancy both are "-".
+    /// Choice: five decimals, where the other look commands have three: every value of the 32 steps is exact with them.</summary>
+    private static void PregLook(CommandCall call)
+    {
+        (CommandTarget who, ILookWorld engine, LookBody body) = Target(call);
+        Cycle? woman = who.Lasting is long lasting ? call.World.Women.GetValueOrDefault(lasting) : null;
+        double? f = woman?.Pregnancy is { } pregnancy ? ConceptionMath.Progress(pregnancy, call.World.Clock.Day) : null;
+        double? p = f is double share ? (double)PregnancyShape.StepOf(share) / PregnancyShape.Steps : null;
+        PregnancyDrawn drawn = PregnancyDrawn.Of(engine, body);
+        string own = string.Join('/', new[] { PregnancyShape.Stomach, PregnancyShape.Waist, PregnancyShape.Posture }
+            .Select(name => N(woman is not null && woman.OwnShape.TryGetValue(name, out float value) ? value : null)));
+        call.Line($"preg-look '{body.Name}' f={N(f)} p={N(p)} stomach={N(drawn.Stomach)} waist={N(drawn.Waist)} posture={N(drawn.Posture)} "
+            + $"belly={N(drawn.Belly)} breast={N(drawn.Breast)} navel={drawn.Navel} own={own}");
+
+        static string N(double? value) => value is double number ? number.ToString("0.#####", CultureInfo.InvariantCulture) : "-";
     }
 
     private static void Stats(CommandCall call)
     {
         LookQueue looks = call.World.Looks;
         string by = looks.By.Count == 0 ? "none" : string.Join(',', looks.By.OrderBy(static p => p.Key).Select(static p => $"{p.Key}:{p.Value}"));
-        call.Line($"look-stats applied={looks.Applied} by={by} equal={looks.Equal} failed={looks.Failures} queue={looks.Count} longest={looks.Longest}");
+        call.Line($"look-stats applied={looks.Applied} by={by} equal={looks.Equal} failed={looks.Failures} queue={looks.Count} longest={looks.Longest} {ChestBake.CountsText()}");
+
+        // After the line: a scenario marks, takes a girl over a step of her look, and reads how long that one was uncorrected.
+        if (call.WordOr(0) != "mark") return;
+
+        ChestBake.ForgetLongest();
+        LookHold.ForgetLongest();
     }
 
     /// <summary>A slider's name may have blanks ("Hair Colour"), so the value is the last word.</summary>
@@ -252,7 +354,9 @@ internal static class LookCommands
     /// </summary>
     private static void Edit(CommandCall call)
     {
-        (_, ILookWorld engine, LookBody body) = ChildOf(call);
+        (Child child, ILookWorld engine, LookBody body) = ChildOf(call);
+        if (child.Phase == Phase.Infant) call.Fail(Hold.InfantError);
+
         (string slider, float value) = SliderValue(call);
         if (engine.Edit(body.Id, record => record.Floats[slider] = value) is { } reason) call.Fail(reason);
 
@@ -270,12 +374,14 @@ internal static class LookCommands
     /// </summary>
     private static void Hair(CommandCall call)
     {
-        (_, ILookWorld engine, LookBody body) = Target(call);
+        (CommandTarget who, ILookWorld engine, LookBody body) = Target(call);
+        call.RefuseInfant(who);
         string what = call.Rest(1);
-        bool fix = what == "fix";
+        bool fix = what == "fix", beard = what.StartsWith("beard ", StringComparison.Ordinal);
         if (engine.Write(body.Id, record =>
             {
-                if (!fix) record.Strings["hair style"] = what;
+                if (beard) record.Strings["beard"] = what["beard ".Length..].Trim();
+                else if (!fix) record.Strings["hair style"] = what;
                 else
                 {
                     foreach ((string name, float value) in FixedHair) record.Floats[name] = value;
@@ -306,7 +412,8 @@ internal static class LookCommands
 
     internal static (CommandTarget Who, ILookWorld Engine, LookBody Body) Target(CommandCall call)
     {
-        CommandTarget who = call.Who(0);
+        // Choice: also somebody of the world by a name only one living character has: a scenario cannot know the id of one it has spawned.
+        CommandTarget who = call.WhoOfAll(0);
         if (who.Id.IsNone) call.Fail($"{who.Label} is not in the world");
 
         ILookWorld engine = call.World.LookEngine ?? throw new CommandError(CommandTable.NotReadyError);
@@ -319,7 +426,7 @@ internal static class LookCommands
         (_, _, LookBody body) = Target(call);
         LookSide? side = body.Side;
         string factors = side is { Factors.Count: > 0 }
-            ? string.Join(',', BoneFactors.Names.Where(side.Factors.ContainsKey).Select(n => $"{n}:{F(side.Factors[n])}"))
+            ? string.Join(',', BoneFactors.Names.Append(BoneFactors.BreastTie).Where(side.Factors.ContainsKey).Select(n => $"{n}:{F(side.Factors[n])}"))
             : "none";
         string own = body.OwnRecord is null ? "none"
             : ReferenceEquals(body.OwnRecord, body.Record) || (side is not null && side.SameAs(LookSides.Of(body.OwnRecord))) ? "same"
@@ -347,7 +454,13 @@ internal static class LookCommands
         string Id(string key) => record.Strings.TryGetValue(key, out string? id) && id.Length > 0 ? id : "-";
         string Number(string key) => F(record.Floats.TryGetValue(key, out float value) ? value : null);
         string skin = record.Vector3S.TryGetValue("Skin Tone", out System.Numerics.Vector3 tone) ? $"{F(tone.X)}/{F(tone.Y)}/{F(tone.Z)}" : "-";
-        call.Line($"look-record '{body.Name}' hair={Id("hair style")} beard={Id("beard")} colour={Number("Hair Colour")}/{Number("Hair Saturation")}/{Number("Hair Brightness")} skin={skin}");
+
+        // Choice: for an infant also the step of its bundle, how many numbers its record holds, and how many things it wears and holds, and what it is
+        // drawn in without wearing it, which no other command tells. It answers by the key, so also for one that has no record of the mod's, which cok-look does not know.
+        string bundle = Bundle.IsOn(record) ? $" bundle={F(record.Floats[Bundle.Key])} numbers={record.Floats.Count} things={call.World.Eligibility.Find(body.Id)?.Inventory?.Items.Count} drawn-in={string.Join('+', body.Parts.Where(part => part != body.Hair?.Name).Select(static part => part.Replace(' ', '_')))}" : "";
+        // Below 3 the look is drawn with the hair of its age and not with the record's: the style that was asked for, and the one the look has.
+        if (body.Side?.Hair is { } asked) bundle += $" age-hair={asked} drawn-hair={body.Hair?.StringId ?? "-"}";
+        call.Line($"look-record '{body.Name}' hair={Id("hair style")} beard={Id("beard")} colour={Number("Hair Colour")}/{Number("Hair Saturation")}/{Number("Hair Brightness")} skin={skin}{bundle}");
     }
 
     private static void Skin(CommandCall call)
@@ -384,10 +497,30 @@ internal static class LookCommands
             return $"skin '{body.Name}' authored stages={skin.Brow}/{skin.Beard} eye={plan?.Line.GrownEye ?? skin.GrownEye} disc={disc} variant={variant}";
         }
 
-        double? age = genes is not null ? FaceSkin.AgeOf(genes, world.Clock.Day) : child?.Model.DrawnAge;
+        // For a man with a beard the file that has its shading too (design/faceskin.md 3.8). A beard that cannot have one is worn without
+        // freckles: then the mask of the step is named, which nothing sets.
+        string? mask = plan is null ? null : FaceSkin.MaskFor(call.Host.InstallRoot, plan, skin, body.Beard)?.Target ?? plan.Mask;
+        double? age = genes is not null ? FaceSkin.AgeOf(genes, world.Clock.Day) : child?.Model.BabyAge ?? child?.Model.DrawnAge;
         string own = state?.Freckles is float level ? $"level={F(level)} pattern={skin.Pattern} shift={state.BeardShift} age={F(age)}" : $"level=- pattern={skin.Pattern} shift=- age=-";
         return $"skin '{body.Name}' {own} stages={skin.Brow}/{skin.Beard} step={skin.Step} eye={plan?.Line.GrownEye ?? skin.GrownEye} disc={disc} "
-            + $"variant={variant} mask={FileText(plan?.Mask, body.Beard?.GetPath("head texture"))}";
+            + $"variant={variant} mask={FileText(mask, body.Beard?.GetPath("head texture"))}";
+    }
+
+    private static void CreasesOf(CommandCall call)
+    {
+        (_, _, LookBody body) = Target(call);
+        if (body.Side?.Skin is not { } skin) call.Fail($"'{body.Name}' has no face skin");
+
+        skin = body.Side!.Skin!.Value;
+        string? paint = body.Head?.GetPath("texture map"), relief = body.Head?.GetPath("normal map");
+        CreasePlan? creases = FaceSkin.CreasesFor(call.Host.InstallRoot, body.Head, skin);
+        string? made = creases is null ? null : creases.Paint?.Target ?? FaceSkin.PlanFor(call.Host.InstallRoot, body.Head, skin)?.Variant;
+        double strength = creases is null ? 0 : FaceCurves.CreaseStrength(body.Female, skin.Crease);
+        call.Line(string.Create(CultureInfo.InvariantCulture, $"creases '{body.Name}' step={skin.Crease} strength={strength:0.####} ")
+            + $"paint={Map(made, paint)} relief={Map(creases?.Relief?.Target, relief)}");
+
+        // Without a file of its own: the head's map, by its name.
+        static string Map(string? file, string? named) => file is not null ? FileText(file, named) : named is { Length: > 0 } ? named[(named.LastIndexOfAny(['/', '\\']) + 1)..] : "-";
     }
 
     private static Action<ISkinState> SkinValue(CommandCall call)
@@ -414,6 +547,7 @@ internal static class LookCommands
     {
         (CommandTarget who, _, LookBody body) = Target(call);
         Action<ISkinState> set = SkinValue(call);
+        call.RefuseInfant(who);
         CokWorld world = call.World;
         (Child? child, Genes? genes) = SkinOwner(world, who);
         ISkinState? state = genes is not null ? genes : child;
@@ -425,7 +559,7 @@ internal static class LookCommands
 
         // "The new cok-skin line": what the look asked for will show. It is drawn later in this same step, so "set" stands for the
         // files the character wears until then.
-        SkinSide? due = genes is not null ? FaceSkin.SideFor(genes, world.Clock.Day) : FaceSkin.SideFor(child!, child!.Model.DrawnAge);
+        SkinSide? due = genes is not null ? FaceSkin.SideFor(genes, world.Clock.Day) : FaceSkin.SideFor(child!, child!.Model.BabyAge ?? child.Model.DrawnAge);
         call.Line(SkinLine(call, who, body, due));
     }
 
@@ -443,18 +577,27 @@ internal static class LookCommands
 
     private static void Write(CommandCall call)
     {
-        (_, ILookWorld engine, LookBody body) = Target(call);
+        (CommandTarget who, ILookWorld engine, LookBody body) = Target(call);
+
+        // Choice: refused as the others are, though design/tests.md 2.2 does not know this command: it writes a look. cok-key is not: it plants a
+        // number as a save would have it, and infant-suspended needs that.
+        call.RefuseInfant(who);
         var factors = new Dictionary<string, float>(StringComparer.Ordinal);
         var sliders = new List<(string Name, float Value)>();
         foreach ((string name, float value) in Pairs(call))
         {
-            if (Array.IndexOf(BoneFactors.Names, name) < 0) sliders.Add((name, value));
+            if (name == BoneFactors.BreastTie)
+            {
+                // Not one of the names: 0 is none and 100 the whole tie (V187). Never a slider of the record.
+                if (value > 0) factors[name] = value;
+            }
+            else if (Array.IndexOf(BoneFactors.Names, name) < 0) sliders.Add((name, value));
             else if (value != 100f) factors[name] = value;
         }
 
         // The steps of the painted maps stay as they are: this command writes sliders and factors only.
         var side = new LookSide(BoneFactors.Available ? factors : new Dictionary<string, float>(StringComparer.Ordinal),
-            body.Side?.ChestStep ?? 0, body.Side?.NavelStep ?? 0, body.Side?.Skin);
+            body.Side?.ChestStep ?? 0, body.Side?.NavelStep ?? 0, body.Side?.Skin) { Shek = body.Side?.Shek ?? false };
         if (engine.Write(body.Id, record => { foreach ((string name, float value) in sliders) record.Floats[name] = value; }, side, out string? refused) is null)
             call.Fail($"look failed: '{body.Name}' {refused}");
 
@@ -468,6 +611,23 @@ internal static class LookCommands
         if (engine.HideSlot(body.Id, call.Word(1), hide) is { } reason) call.Fail(reason);
 
         call.Line($"look-hide '{body.Name}' {call.Word(1)} {(hide ? "on" : "off")}: ordered");
+    }
+
+    private static void HairUnderHat(CommandCall call)
+    {
+        (_, ILookWorld engine, LookBody body) = Target(call);
+        if (call.WordOr(1) is { } word && HatHairModeOf(word) is { } choice)
+        {
+            if (engine.ChooseHatHair(body.Id, choice) is { } reason) call.Fail(reason);
+
+            call.Line($"hat-hair '{body.Name}' {word}: ordered");
+            return;
+        }
+
+        if (engine.HatHairOf(body.Id) is not { } hair) throw new CommandError($"{body.Name} is not in the world");
+
+        static string Look(HeadgearHairMode mode, bool drawn) => $"{mode}/{(drawn ? "hair" : "no-hair")}";
+        call.Line($"hat-hair '{body.Name}' choice={hair.Choice} shown={Look(hair.Shown, hair.ShownHair)} own={(hair.Own is { } own ? Look(own, hair.OwnHair) : "none")}");
     }
 
     /// <summary><c>cok-christmas</c>: the hook acts on these made-up states as on the world's own.</summary>
@@ -500,19 +660,19 @@ internal static class LookCommands
     internal static string Curve(CommandCall call)
     {
         IReadOnlyList<string> arguments = call.Arguments;
-        if (arguments.Count < 2 || arguments[0] is not ("girl" or "boy")) call.Fail("usage: " + CurveUsage);
+        if (arguments.Count < 2 || arguments[0] is not ("girl" or "boy" or "shek-girl" or "shek-boy")) call.Fail("usage: " + CurveUsage);
 
-        bool female = arguments[0] == "girl";
+        bool female = arguments[0].EndsWith("girl", StringComparison.Ordinal), shek = arguments[0].StartsWith("shek-", StringComparison.Ordinal);
         double age = 0;
         bool one = arguments.Count > 2
             && double.TryParse(arguments[^1], NumberStyles.Float, CultureInfo.InvariantCulture, out age);
         string key = string.Join(' ', arguments.Skip(1).Take(arguments.Count - (one ? 2 : 1)));
 
-        if (!GrowthCurve.IsModelled(female, key))
-            call.Fail($"{arguments[0]} has no modelled key '{key}' (keys: {string.Join(", ", GrowthCurve.ModelledKeys(female))})");
+        if (!GrowthCurve.IsModelled(female, shek, key))
+            call.Fail($"{arguments[0]} has no modelled key '{key}' (keys: {string.Join(", ", GrowthCurve.ModelledKeys(female, shek))})");
 
         IEnumerable<double> ages = one ? [age] : Enumerable.Range(3, 16).Select(a => (double)a);
         return string.Join('\n', ages.Select(a => string.Create(CultureInfo.InvariantCulture,
-            $"curve {arguments[0]} {key} {a} = {GrowthCurve.Value(female, key, a):F3}")));
+            $"curve {arguments[0]} {key} {a} = {GrowthCurve.Value(female, shek, key, a):F3}")));
     }
 }

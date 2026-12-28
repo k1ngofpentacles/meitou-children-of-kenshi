@@ -9,7 +9,7 @@ namespace MeitouChildrenOfKenshi;
 /// The import (design/state.md 5): what the originals' scripts kept as keys in a character's look record becomes the mod's own
 /// state, once for each character. The record is only read, and <c>Seen</c> alone says that it was. It runs in <c>Ready</c> for
 /// everybody who is there (4.2, step 6) and in step 2 of the serial step for whoever comes later (4.5). Reading draws nothing: what
-/// an import leaves to be drawn or finished is <see cref="Complete"/> (5.7) and the number of a pregnancy, both in the serial step.
+/// an import leaves to be drawn or finished is <see cref="Complete"/> (5.7) and <see cref="FillPregnancy"/>, both in the serial step.
 /// </summary>
 public sealed class Importer(CokWorld world)
 {
@@ -39,6 +39,9 @@ public sealed class Importer(CokWorld world)
 
     // In memory only: the next step completes everybody and not only those it reads; and whether Ready is running, where nothing is drawn.
     private bool _completeAll, _inReady;
+
+    // In memory only: the children linked in Kenshi that wait for the end of the ten ticks after a join (5.7, line 5).
+    private readonly SortedSet<long> _justJoined = [];
 
     /// <summary>How many characters wait to be looked at.</summary>
     internal int QueueCount => _queue.Count;
@@ -88,6 +91,14 @@ public sealed class Importer(CokWorld world)
 
         if (_queue.Count > 0) RunQueue(engine);
 
+        if (_justJoined.Count > 0)
+        {
+            // Emptied first: whoever still waits is noted again.
+            long[] waited = [.. _justJoined];
+            _justJoined.Clear();
+            foreach (long lasting in waited) InheritLater(lasting);
+        }
+
         if (_completeAll)
         {
             // Emptied first, like the queue. After this step's own imports (4.5).
@@ -96,7 +107,7 @@ public sealed class Importer(CokWorld world)
             foreach (long lasting in world.Women.Keys.Order().ToList())
             {
                 // One who is not in the world is handled when she is loaded (4.5).
-                if (engine.Find(lasting) is { IsNone: false }) FillSeed(lasting);
+                if (engine.Find(lasting) is { IsNone: false }) FillPregnancy(engine, lasting);
             }
         }
 
@@ -114,13 +125,29 @@ public sealed class Importer(CokWorld world)
             ? Import(engine, [id], raise: false).FirstOrDefault()?.Child
             : null;
 
+    /// <summary>
+    /// The child an import of this character would make now, for its drawing as a child of the world that nobody has met yet (answer 217; design/npc.md 4.3): an
+    /// object of its own under the key <paramref name="key"/>, in no table. Nothing is written and nobody counts as seen: the import stays the meeting's. Its rule
+    /// values are its caller's to fill, as <c>Growth.Adopt</c> does at an import. Null: there are no keys to read, they were read before, or they make no child.
+    /// Choice: null too when the keys name another race than the body's. Growth tags such a child anew for the race it has (design/growth.md 3.5, step 2), so it is
+    /// drawn by its body, as one without keys.
+    /// </summary>
+    internal Child? Shown(CharacterId id, in GrowthBody body, long key)
+    {
+        if (!MayRead(body, body.Lasting) || (body.Lasting is long lasting && world.Seen.Contains(lasting))
+            || world.LookEngine?.Look(id)?.Record is not { } look || !LegacyKeys.Any(look))
+            return null;
+
+        return Made(key, body, look) is { } child && child.RaceKey == body.RaceId ? child : null;
+    }
+
     // ---- completion (5.7) --------------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// What an import leaves to be finished, and what a race file or a module that was missing held up (5.7). Each line tests its own
     /// condition, so a second run does nothing. It runs for every child in <c>Ready</c> and after a reload of the races, for each
-    /// child an import made, and on <c>Events.Tagged</c>. Lines 3 to 5 (the follow, the inheritance of a family linked in Kenshi)
-    /// are stage 2; until then the mark <c>LinkedInKenshi</c> stays.
+    /// child an import made, and on <c>Events.Tagged</c>. In <c>Ready</c> lines 1 and 5 are left out, and the first step makes up for
+    /// them: line 1 draws, and line 5 asks who is with the player.
     /// </summary>
     public void Complete(Child child)
     {
@@ -135,6 +162,76 @@ public sealed class Importer(CokWorld world)
 
         // 2: a release that failed half-way in Kenshi has left the seven stats lowered.
         if (child is { Phase: not Phase.Held, HoldStatMult: not null }) world.Hold.SetStatMult(child, null);
+
+        // 3: a child in the middle of its follow. Kenshi keeps the share of growth at which it began, and its formula runs from the
+        // landing, not from the value of now.
+        if (child is { Phase: Phase.Growing, FollowStartProgress: not null, FollowFrom.Count: 0 } && world.Races.ByChildRace(child.RaceKey)?.Preset is { } preset)
+        {
+            foreach (string name in world.Follow.Followed(child))
+            {
+                // Choice: of two entries for one slider the last, whose value the hold leaves standing; 5.7 names no second.
+                if (preset.LastOrDefault(entry => entry.Name == name && PresetRule.Applies(entry, child.Female)) is { } landed)
+                    child.FollowFrom[name] = (float)PresetRule.Landing(landed, child.Goal[name]);
+                else if (child.Rule.TryGetValue(name, out float value))
+                    child.FollowFrom[name] = value;
+            }
+
+            if (child.FollowFrom.Count > 0) world.Touch();
+        }
+
+        // 4: a child released in Kenshi and not tagged there, or one whose follow was given up. Arm asks for the whole condition: goals,
+        // a place in growth, and no follow that has begun or is done.
+        world.Follow.Arm(child);
+
+        InheritOnce(child);                                                                                                         // 5
+    }
+
+    /// <summary>
+    /// Line 5: a child whose start family was linked in Kenshi, where it got nothing, inherits once (answer 118), if every parent on
+    /// record is with the player at this moment. The mark goes with this one try, whatever comes of it.
+    /// Choice: a child that is dead, not in the world or not the player's keeps its mark, and the step that is told of it again tries.
+    /// 5.7 says so of a child of the world alone ("keeps the mark until it is with the player"); 4.5 has the areas skip whoever is away.
+    /// </summary>
+    private void InheritOnce(Child child)
+    {
+        if (_inReady || !child.Has(ChildFlags.LinkedInKenshi) || world.Growth.Engine is not { } engine) return;
+
+        CharacterId id = engine.Find(child.Lasting);
+        if (engine.Body(id) is not { Dead: false, Player: true }) return;
+
+        // The editor at recruiting may still change its look.
+        if (world.Growth.JustJoined(id))
+        {
+            _justJoined.Add(child.Lasting);
+            return;
+        }
+
+        if (child is not { Phase: Phase.Growing, GrowthBornDay: not null, Npc: null } || world.Growth.RaceMissing(child)
+            || world.People.Find(child.Lasting) is not { } person)
+            return;
+
+        child.Set(ChildFlags.LinkedInKenshi, false);
+        world.Touch();
+        if (ParentsHere(person)) world.Inheritance.AtImport(child, person.Father, person.Mother);
+        else world.Inheritance.Skipped(child, "linked in Kenshi, and a parent on record is not with the player");   // Choice: the words
+    }
+
+    /// <summary>Whether everybody on record as a parent is with the player now. Nobody on record: true, and the inheritance says why it gives nothing.
+    /// Choice: on record are the persons, the stored names and the ancestors of the first degree, as the line <c>import:</c> counts
+    /// them (<see cref="ForeignKeys.SetParents"/>); so a parent known by a key alone is away too. 5.7 names one "known by name only".</summary>
+    private bool ParentsHere(Person child)
+    {
+        bool Here(PersonId? parent, string? name) => parent is { } known ? world.People.WithPlayer(known) : name is null;
+
+        int found = (child.Father is null ? 0 : 1) + (child.Mother is null ? 0 : 1);
+        return Here(child.Father, child.FatherText) && Here(child.Mother, child.MotherText)
+            && Math.Min(2, child.Known?.Values.Count(static depth => depth == 1) ?? 0) <= found;
+    }
+
+    /// <summary>Line 5 for one who is met again: after the wait, or loaded, or with the player once more.</summary>
+    private void InheritLater(long lasting)
+    {
+        if (world.Children.TryGetValue(lasting, out Child? child)) world.Guard("the completion of an import", () => InheritOnce(child));
     }
 
     private void CompleteAll()
@@ -145,19 +242,37 @@ public sealed class Importer(CokWorld world)
         }
     }
 
-    /// <summary>The number of an imported pregnancy, once (4.5, 7.2; V73 a 4): from then on the child is settled. Not in Ready.</summary>
-    private void FillSeed(long lasting)
+    /// <summary>What an imported pregnancy still lacks, each once, in the step that first handles the woman (4.5) and not in Ready: its number,
+    /// from which on the child is settled (7.2; V73 a 4), and the mother's own values, which the originals did not keep (5.4; answer
+    /// 127). What is done to her after that changes neither.</summary>
+    private void FillPregnancy(IGrowthWorld engine, long lasting)
     {
-        if (_inReady || world.Women.GetValueOrDefault(lasting)?.Pregnancy is not { ChildSeed: null } pregnancy) return;
+        if (_inReady || world.Women.GetValueOrDefault(lasting)?.Pregnancy is not { } pregnancy) return;
 
-        pregnancy.ChildSeed = world.Dice.Bits(lasting, DrawKind.ChildSeed, (long)Math.Floor(world.Clock.Hour));
-        world.Touch();
+        if (pregnancy.ChildSeed is null)
+        {
+            pregnancy.ChildSeed = world.Dice.Bits(lasting, DrawKind.ChildSeed, (long)Math.Floor(world.Clock.Hour));
+            world.Touch();
+        }
+
+        if (pregnancy.MotherValues is not null) return;
+
+        // One whose look cannot be read does not keep the others from theirs.
+        world.Guard("the values of a mother", () =>
+        {
+            if (engine.Parent(engine.Find(lasting)) is not { } hers) return;
+
+            pregnancy.MotherValues = hers;
+            world.Touch();
+        });
     }
 
     /// <summary>Who waits steers the next step and is not in the save, and so does whether that step completes everybody.</summary>
     internal void AddTo(ref StateHasher hasher)
     {
         hasher.Add(_completeAll);
+        hasher.Add(_justJoined.Count);
+        foreach (long lasting in _justJoined) hasher.Add(lasting);
         hasher.Add(_queue.Count);
         foreach (CharacterId id in _queue)
         {
@@ -190,10 +305,13 @@ public sealed class Importer(CokWorld world)
         CharacterId[] batch = [.. asked.Where(id => engine.Body(id) is { Player: true } body && !(body.Lasting is long known && world.Seen.Contains(known)))];
         if (batch.Length > 0) Import(engine, batch, raise: true);
 
-        // One who was read before and is loaded only now can still be without her number (4.5).
+        // One who was read before and is met only now: a woman can still lack her number or her values (4.5), a child its inheritance.
         foreach (CharacterId id in asked)
         {
-            if (engine.Body(id) is { Lasting: long known }) FillSeed(known);
+            if (engine.Body(id) is not { Lasting: long known }) continue;
+
+            FillPregnancy(engine, known);
+            InheritLater(known);
         }
     }
 
@@ -232,7 +350,7 @@ public sealed class Importer(CokWorld world)
             IReadOnlyCollection<PersonId> keys = [];
             try
             {
-                if (MayRead(entry) && world.LookEngine?.Look(entry.Id)?.Record is { } look && LegacyKeys.Any(look))
+                if (MayRead(entry.Body, entry.Lasting) && world.LookEngine?.Look(entry.Id)?.Record is { } look && LegacyKeys.Any(look))
                 {
                     keys = ForeignKeys.KeysOf(look, luaHost);
                     entry.Look = look;
@@ -285,7 +403,7 @@ public sealed class Importer(CokWorld world)
         foreach (Entry entry in batch)
         {
             if (entry.Child is { } made) world.Guard("the completion of an import", () => Complete(made));
-            FillSeed(entry.Lasting);
+            FillPregnancy(engine, entry.Lasting);
         }
 
         return batch;
@@ -302,8 +420,8 @@ public sealed class Importer(CokWorld world)
     }
 
     /// <summary>Whether its keys are to be read (5.1). In creation a body file can carry another person's keys.</summary>
-    private bool MayRead(Entry entry) => entry.Body is { Humanoid: true, InCreation: false }
-        && !world.Children.ContainsKey(entry.Lasting) && !world.Women.ContainsKey(entry.Lasting) && !world.Genes.ContainsKey(entry.Lasting);
+    private bool MayRead(in GrowthBody body, long? lasting) => body is { Humanoid: true, InCreation: false }
+        && !(lasting is long id && (world.Children.ContainsKey(id) || world.Women.ContainsKey(id) || world.Genes.ContainsKey(id)));
 
     // Choice: the error with its type before it, as the mod's other lines of an error have it.
     private void Fail(string name, Exception e) => world.Log($"import failed: {name}: {e.GetType().Name}: {e.Message.ReplaceLineEndings(" ")}");
@@ -321,19 +439,14 @@ public sealed class Importer(CokWorld world)
 
     /// <summary>
     /// The engine reports no death for a body that was dead already when it was loaded: it is queued as one, and step 3 handles it.
-    /// A dead woman's pregnancy ends here (design/conception.md 2.6). Choice: with a line and without the event
-    /// <c>PregnancyEnded</c>, which comes with the conception units.
+    /// A dead woman's pregnancy ends here (design/conception.md 2.6), like any other whose mother has died.
     /// </summary>
     private void TellDead(Entry entry)
     {
         if (!entry.Body.Dead) return;
 
         world.NoteDead(entry.Lasting);
-        if (world.Women.GetValueOrDefault(entry.Lasting) is not { Pregnancy: not null } woman) return;
-
-        woman.Pregnancy = null;
-        world.Touch();
-        world.Log($"import of {entry.Body.Name}: she is dead, the pregnancy has ended");
+        if (world.Women.GetValueOrDefault(entry.Lasting) is { } woman) world.Guard("the end of a pregnancy", () => world.Conception.EndPregnancy(woman, PregnancyEnd.MotherDied));
     }
 
     /// <summary>The line <c>import:</c>, for a batch with at least one key (6.3).
@@ -376,50 +489,28 @@ public sealed class Importer(CokWorld world)
     private void ReadChild(Entry entry, FcsRecord look, Person person)
     {
         GrowthBody body = entry.Body;
-        double? born = LegacyKeys.Number(look, "CKBloodlinesBirthDay");
-        if (born is not null) person.BornDay = born;
+        if (LegacyKeys.Number(look, "CKBloodlinesBirthDay") is double born) person.BornDay = born;
 
-        // Choice: an empty race key counts as none; no race has that id.
-        string? tag = LegacyKeys.Text(look, "GrowthRaceKey") is { Length: > 0 } key ? key : null;
-        bool active = LegacyKeys.Flag(look, "CKBloodlinesActive"), mature = LegacyKeys.Flag(look, "GrowthMature");
         RaceEntry? race = world.Races.ByChildRace(body.RaceId);
-
-        // 5.3, the first row that applies.
-        Phase phase;
-        if (active) phase = Phase.Held;
-        else if (tag is not null) phase = Phase.Growing;
-        else if (mature && race is null)
+        if (Made(entry.Lasting, body, look) is not { } child)
         {
-            WriteGenes(entry.Lasting, look, body, world.Races.ByAdultRace(body.RaceId));
+            // 5.3, the row of one who is grown and in an adult race.
+            if (race is null && LegacyKeys.Flag(look, "GrowthMature")) WriteGenes(entry.Lasting, look, body, world.Races.ByAdultRace(body.RaceId));
             return;
         }
-        else if (mature) phase = Phase.Grown;
-        else if (race is not null && LegacyKeys.Flag(look, "CKBloodlinesReleased")) phase = Phase.Growing;
-        else return;
 
-        var child = new Child(entry.Lasting)
-        {
-            Phase = phase, TemplateId = body.TemplateId, Female = body.Female, RaceKey = active ? body.RaceId : tag ?? body.RaceId,
-        };
-        child.Model.FromImport = true;
+        Phase phase = child.Phase;
         world.Children.Add(entry.Lasting, child);
         entry.Child = child;
-        Childhood(child, look, born);
-
-        // Choice: without the tag the growth keys are what an earlier growth left behind, and they are read for a grown child alone,
-        // whose targets go into its Genes: a released child is to have empty targets, a held one is rolled by 5.7.
-        if (tag is not null || phase == Phase.Grown) GrowthKeys(child, look, tag is not null);
         bool linked = world.Families.GetValueOrDefault(entry.Lasting) is { } marks && (marks.Done || marks.LinkedParents.Count > 0);
         child.Set(ChildFlags.LinkedInKenshi, linked && phase == Phase.Growing && !child.Has(ChildFlags.Inherited) && child.Goal.Count == 0);
 
-        // Its fixed sliders are newborn values although no mark says so (design/look.md 2.1). The model asks the same when it first
-        // sees the child, by FromImport, which is not saved: a save made in the pause before that step has the mark by this line.
-        if (child.Has(ChildFlags.Released) || (child.Phase == Phase.Held && child.Has(ChildFlags.Preset))
-            || world.Races.ByNewbornTemplate(child.TemplateId) is { Preset: not null })
-            child.Model.PresetSeen = true;
+        // Drawn before its import, by these keys or by an earlier version without them: what they leave open was rolled then, and its look shows it (answer 217;
+        // V225). Not for a grown child, whose finished body no target is ever rolled for.
+        if (phase != Phase.Grown) StrangerMarks.GiveOpen(look.Floats, child);
 
         world.Growth.Adopt(child);
-        if (active && tag is not null)
+        if (phase == Phase.Held && TagOf(look) is not null)
         {
             // Both at once: the ramp is in its stats and body parts and has to come out, as the original's removal of the tag does.
             // Choice: the line's text.
@@ -431,6 +522,44 @@ public sealed class Importer(CokWorld world)
 
         if (!child.Has(ChildFlags.SwapFailed)) child.GrownBy = KeptBy(child, body, race!);
         if (child.GrownBy == GrownBy.None) WriteGenes(entry.Lasting, look, body, race);
+    }
+
+    /// <summary>The race a growing child was tagged for. Choice: an empty race key counts as none; no race has that id.</summary>
+    private static string? TagOf(FcsRecord look) => LegacyKeys.Text(look, "GrowthRaceKey") is { Length: > 0 } key ? key : null;
+
+    /// <summary>The child these keys make: its phase by the first row of 5.3 that applies, and what the tables of 5.4 say of it, but its rule values. Null: no
+    /// child. It writes nothing but the new object, for the drawing before the meeting asks it too (<see cref="Shown"/>).</summary>
+    private Child? Made(long lasting, in GrowthBody body, FcsRecord look)
+    {
+        string? tag = TagOf(look);
+        bool active = LegacyKeys.Flag(look, "CKBloodlinesActive");
+
+        // 5.3, the first row that applies.
+        Phase phase;
+        if (active) phase = Phase.Held;
+        else if (tag is not null) phase = Phase.Growing;
+        else if (world.Races.ByChildRace(body.RaceId) is null) return null;
+        else if (LegacyKeys.Flag(look, "GrowthMature")) phase = Phase.Grown;
+        else if (LegacyKeys.Flag(look, "CKBloodlinesReleased")) phase = Phase.Growing;
+        else return null;
+
+        var child = new Child(lasting)
+        {
+            Phase = phase, TemplateId = body.TemplateId, Female = body.Female, RaceKey = active ? body.RaceId : tag ?? body.RaceId,
+        };
+        child.Model.FromImport = true;
+        Childhood(child, look, LegacyKeys.Number(look, "CKBloodlinesBirthDay"));
+
+        // Choice: without the tag the growth keys are what an earlier growth left behind, and they are read for a grown child alone,
+        // whose targets go into its Genes: a released child is to have empty targets, a held one is rolled by 5.7.
+        if (tag is not null || phase == Phase.Grown) GrowthKeys(child, look, tag is not null);
+
+        // Its fixed sliders are newborn values although no mark says so (design/look.md 2.1). The model asks the same when it first
+        // sees the child, by FromImport, which is not saved: a save made in the pause before that step has the mark by this line.
+        if (child.Has(ChildFlags.Released) || (child.Phase == Phase.Held && child.Has(ChildFlags.Preset))
+            || world.Races.ByNewbornTemplate(child.TemplateId) is { Preset: not null })
+            child.Model.PresetSeen = true;
+        return child;
     }
 
     /// <summary>"Marked grown, but still a child" (5.3; answer 194; V74 c, V118): a Kenshi save does not say why, so its body does.</summary>

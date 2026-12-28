@@ -33,6 +33,7 @@ public sealed class RaceRegistry
             .ToDictionary(r => r.TemplateId!, StringComparer.Ordinal);
 
         SliderPrefixes = [.. order.Select(r => r.SliderPrefix).Prepend("").Distinct(StringComparer.Ordinal)];
+        SliderPairs = new SliderPairs(SliderPrefixes);
     }
 
     /// <summary>0 for <see cref="Empty"/>, then 1, 2, ... for each load that succeeded.</summary>
@@ -42,6 +43,9 @@ public sealed class RaceRegistry
 
     /// <summary>"" first, then each race's, without duplicates.</summary>
     public IReadOnlyList<string> SliderPrefixes { get; }
+
+    /// <summary>The opposed sliders, plain and with every prefix of <see cref="SliderPrefixes"/> (design/childhood.md 4.4).</summary>
+    public SliderPairs SliderPairs { get; }
 
     public IReadOnlyList<FamilyEntry> Families { get; }
 

@@ -58,6 +58,7 @@ public sealed record FamilyEntry(string Label, FamilyKind Kind, bool Builtin,
 public sealed record FileOrigin(string Mod, string File, bool Builtin);
 
 /// <summary>Text: the log line without its prefix. Stops: the miss stops something; always true for a file problem.
-/// FromStage2: what it stops is births, so the notice passes over it while <c>Mod.Stage</c> is 1 (a bad offspringRace, a needed
-/// template that is missing; V111). The entry is made in every stage.</summary>
+/// FromStage2: what it stops is births or the days of an infant, so the notice passes over it while <c>Mod.Stage</c> is 1 (a bad
+/// offspringRace, a needed template that is missing, V111; a child race the game cannot carry, V78 l). The entry is made in every
+/// stage.</summary>
 public sealed record RegistryProblem(FileOrigin Origin, string Text, bool Stops, bool FromStage2 = false);

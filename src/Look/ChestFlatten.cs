@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace MeitouChildrenOfKenshi;
 
@@ -15,20 +17,16 @@ internal enum FlattenKind
     Diffuse,
 }
 
-/// <summary>
-/// Flattens the painted chest of a female body or undershirt sheet (PORT.md answer 38) and writes the result as a DXT5 .dds the engine loads like the
-/// original. Pure .NET, no engine types. Only DXT5 is read (every map involved is: see the patch's README.md); the mip chain is rebuilt level by level, and every
-/// block outside the chest (plus its feather) is copied byte for byte from the source.
-/// Moved from the patch (design/look.md 1.1); its block and level code is in <see cref="Dxt5"/>, which the face skin shares.
-/// <para>
-/// The chest is the UV footprint of the triangles of the female body mesh with a vertex weighted at least 0.2 to <c>L Boob</c>/<c>R Boob</c>
-/// (tools: research script in the README), as a 128x128 bit grid over the texture. The child meshes and the adult one share it (measured).
-/// </para>
-/// </summary>
 /// <summary>Which painted feature is flattened: the chest of a girl before puberty, or the navel of a pregnant woman (PORT.md answer 62).</summary>
 internal enum FlattenRegion
 {
+    /// <summary>A girl's chest on the human child mesh.</summary>
     Chest,
+
+    /// <summary>A girl's chest on the Shek's mesh: the same place on the sheet, by the other family's table.
+    /// Choice: files of her own. Both peoples wear the same shirts, so a shirt both wear is made twice, two files of 5 MB a step; by one table for
+    /// both a Shek girl's share would be up to 0.43 off at step 1, where the bud comes, and V178 asks for the same share as the shape.</summary>
+    ChestShek,
 
     /// <summary>
     /// The navel's dimple and the shadow above it on the woman's body sheet: an ellipse at UV (0.1724, 0.309), 0.014 wide and 0.026 high as half-axes
@@ -39,6 +37,18 @@ internal enum FlattenRegion
     Navel,
 }
 
+/// <summary>
+/// Flattens the painted chest of a female body or undershirt sheet (PORT.md answer 38) and writes the result as a DXT5 .dds the engine loads like the
+/// original. Pure .NET, no engine types. Only DXT5 is read (every map involved is: see the patch's README.md); the mip chain is rebuilt level by level, and every
+/// block outside the region is copied byte for byte from the source.
+/// Moved from the patch (design/look.md 1.1); its block and level code is in <see cref="Dxt5"/>, which the face skin shares.
+/// <para>
+/// Where a girl's paint goes is the body model's to say (unit look-21, V178): each texel by the share by which the one move of her trunk
+/// (<see cref="TrunkMove"/>) lays the bust flat there, so shape, lighting and paint agree. The surface that carries it is
+/// <see cref="ChestFootprint"/>. Until that unit it was the patch's grid of 16 by 16 texels under the breast bones' triangles, one strength over
+/// all of it: it left out what lies between the breasts above and below, and the sides under the arms.
+/// </para>
+/// </summary>
 internal static class ChestFlatten
 {
     const float NavelU = 0.1724f, NavelV = 0.309f, NavelRu = 0.014f, NavelRv = 0.026f;
@@ -46,40 +56,9 @@ internal static class ChestFlatten
     const float NavelLiftReach = 140;
     const float NavelShift = 0.0146f, NavelFade = 0.45f;
 
-    /// <summary>Bump when the arithmetic changes: it is part of the cache file's name.</summary>
-    internal const int AlgorithmVersion = 1;
-
-    const int Grid = 128;
-    const int FirstRow = 12;
-
-    // Rows FirstRow.. of the footprint: 128 bits each as 32 hex digits, column 0 the top bit of the first digit.
-    static readonly string[] FootprintRows =
-    [
-        "00000000000000000000000000000000",
-        "00000000000000000000000000000000",
-        "00000000000000000000000000000000",
-        "006f0000100000000000000000000000",
-        "00ffe003f80000000000000000000000",
-        "00fff8fff80000000000000000000000",
-        "00fffdfff80000000000000000000000",
-        "01fffffffc0000000000000000000000",
-        "03fffffffe0000000000000000000000",
-        "03fffffffe0000000000000000000000",
-        "03fffffffe0000000000000000000000",
-        "01fffffffc0000000000000000000000",
-        "01fffffffc0000000000000000000000",
-        "01fffffffc0000000000000000000000",
-        "01fffffffc0000000000000000000000",
-        "01fffffff80000000000000000000000",
-        "00fffffff80000000000000000000000",
-        "003ff8ffe00000000000000000000000",
-        "0001f8f8000000000000000000000000",
-        "00006070000000000000000000000000",
-        "00000000000000000000000000000000",
-        "00000000000000000000000000000000",
-        "00000000000000000000000000000000",
-        "00000000000000000000000000000000"
-    ];
+    /// <summary>Bump when the arithmetic changes: it is part of the cache file's name. The chest's is 2 since its region comes from the model; the
+    /// navel's copies are the patch's still.</summary>
+    internal const int ChestVersion = 2, NavelVersion = 1;
 
     // Sizes in pixels at 2048; they scale with the level's width.
     const float GrainLimit = 7, LiftReach = 22;
@@ -92,8 +71,15 @@ internal static class ChestFlatten
         uint h = 2166136261;
         foreach (char c in Path.GetFullPath(source).ToLowerInvariant()) h = (h ^ c) * 16777619;
         return string.Create(CultureInfo.InvariantCulture,
-            $"{Path.GetFileNameWithoutExtension(source)}.{h:x8}.{kind}.s{(int)MathF.Round(Math.Clamp(strength, 0, 1) * 100):D3}.{info.Length:x}-{info.LastWriteTimeUtc.Ticks:x}.a{AlgorithmVersion}{(region == FlattenRegion.Chest ? "" : "." + region + "6")}.dds");
+            $"{Path.GetFileNameWithoutExtension(source)}.{h:x8}.{kind}.s{(int)MathF.Round(Math.Clamp(strength, 0, 1) * 100):D3}.{info.Length:x}-{info.LastWriteTimeUtc.Ticks:x}.a{(region == FlattenRegion.Navel ? NavelVersion : ChestVersion)}{region switch { FlattenRegion.Chest => "", FlattenRegion.Navel => ".Navel6", _ => "." + region }}.dds");
     }
+
+    // What CacheName gives a chest's copy: kind, strength, the source's length and time, version. A navel's name goes on after the version.
+    static readonly Regex ChestCopy = new($@"\.({nameof(FlattenKind.VestNormal)}|{nameof(FlattenKind.BodyNormal)}|{nameof(FlattenKind.Diffuse)})\.s\d{{3}}\.[0-9a-f]+-[0-9a-f]+\.a(\d+)(\.{nameof(FlattenRegion.ChestShek)})?\.dds$", RegexOptions.CultureInvariant);
+
+    /// <summary>Whether a file of the cache folder is a chest's copy by an earlier arithmetic: no look asks for its name any more.</summary>
+    internal static bool IsOutdated(string name) =>
+        ChestCopy.Match(name) is { Success: true } m && m.Groups[2].Value != ChestVersion.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The flattened variant of <paramref name="source"/> in <paramref name="cacheDir"/>: its path (made now when missing, the file written whole to a
@@ -130,54 +116,237 @@ internal static class ChestFlatten
         if (w < 256 || h != w || (w & (w - 1)) != 0) throw new NotSupportedException("a square power-of-two sheet is expected");
         var result = (byte[])file.Clone();
         // The small levels are left: below 64 pixels the chest is a few blocks, and the patch never changed them.
+        float[]? share = region == FlattenRegion.Navel ? null : ShareMap(w, strength, region == FlattenRegion.ChestShek);
         foreach (Dxt5.Level level in Dxt5.Levels(result))
-            if (level.Width >= 64) FlattenLevel(result, level.Offset, level.Width, level.Height, kind, strength, region);
+        {
+            if (level.Width < 64) break;
+            if (share is null) FlattenNavel(result, level.Offset, level.Width, level.Height, kind, strength);
+            else
+            {
+                if (level.Index > 0) share = Halved(share, level.Width);
+                FlattenChest(result, level.Offset, level.Width, level.Height, kind, share);
+            }
+        }
 
         return result;
     }
 
-    #region One mip level
+    #region The model's share
 
-    /// <summary>The window a level's chest work covers, in pixels, and the footprint bit at a pixel of that level.</summary>
-    static bool Footprint(int x, int y, int w, int h, FlattenRegion region, float strength)
+    /// <summary>
+    /// By the points of <see cref="ChestFootprint"/>: how far the move lays the bust flat there when <paramref name="strength"/> of it is still to
+    /// come. That is the model's own number, so the bud is let through round the apex first (V168) and the rest of the breast stays flat.
+    /// Choice: the points are the human mesh's for both families. A Shek girl's own points have the same places on the sheet, and with her family's
+    /// table the shares at them are at most 0.07 off (tools/cok-offline/paint-region.sh measure).
+    /// </summary>
+    internal static float[] Shares(float strength, bool shek = false) => Shares(strength, TrunkMoveData.Families[shek ? 1 : 0], ChestFootprint.Points);
+
+    /// <summary>For the bench too (tools/cok-offline/PaintRegion.cs), with the other family's surface.</summary>
+    internal static float[] Shares(float strength, TrunkMove.Family family, float[] points)
     {
-        if (region == FlattenRegion.Navel)
+        float[] line = family.W;   // the levels' lines say where a point goes, which is not asked here
+        var girl = new TrunkMove.Setup(family, line, line, line, 1 - Math.Clamp(strength, 0, 1));
+        var share = new float[points.Length / ChestFootprint.Stride];
+        for (int i = 0; i < share.Length; i++)
         {
-            // The navel where it is painted and where it goes: one ellipse over both.
-            float half = NavelShift * strength / 2;
-            float du = ((x + 0.5f) / w - NavelU) / NavelRu, dv = ((y + 0.5f) / h - NavelV - half) / (NavelRv + half);
-            return du * du + dv * dv <= 1;
+            ReadOnlySpan<float> p = points.AsSpan(i * ChestFootprint.Stride, ChestFootprint.Stride);
+            TrunkMove.Map(girl, new Vector3(p[0], p[1], p[2]), out float flat);
+            share[i] = flat * p[5];
         }
 
-        int cx = x * Grid / w, cy = y * Grid / h - FirstRow;
-        if (cy < 0 || cy >= FootprintRows.Length) return false;
-        int digit = Convert.ToInt32(FootprintRows[cy][cx >> 2].ToString(), 16);
-        return (digit >> (3 - (cx & 3)) & 1) != 0;
+        return share;
     }
 
-    static void FlattenLevel(byte[] f, int offset, int w, int h, FlattenKind kind, float strength, FlattenRegion region)
-    {
-        float scale = w / 2048f;
-        int dilate = Math.Max((int)MathF.Round(DilateAt2048 * scale), 1);
-        float feather = MathF.Max(FeatherAt2048 * scale, 0.8f), fill = MathF.Max(FillAt2048 * scale, 2f), detail = MathF.Max(DetailAt2048 * scale, 0.8f),
-            lift = MathF.Max(LiftAt2048 * scale, 2f);
+    /// <summary>
+    /// The share at every texel of a sheet <paramref name="size"/> wide: straight between a triangle's corners, as the mesh itself lies there. Past
+    /// the edge of the painted surface (the arm hole, the side seam) the edge's share goes on for a few texels, because the smaller levels and the
+    /// texture filter mix across it.
+    /// </summary>
+    internal static float[] ShareMap(int size, float strength, bool shek = false) => ShareMap(size, Shares(strength, shek), ChestFootprint.Points, ChestFootprint.Faces);
 
-        // The chest's pixel box (footprint cells of the whole sheet), then the window: the box plus what the widest blur reads, on block borders.
-        int fx0 = 0, fx1 = w, fy0 = FirstRow * h / Grid, fy1 = (FirstRow + FootprintRows.Length) * h / Grid;
-        int cellMinX = Grid, cellMaxX = -1;
-        foreach (string row in FootprintRows)
-            for (int c = 0; c < Grid; c++)
-                if ((Convert.ToInt32(row[c >> 2].ToString(), 16) >> (3 - (c & 3)) & 1) != 0) { cellMinX = Math.Min(cellMinX, c); cellMaxX = Math.Max(cellMaxX, c); }
-        fx0 = cellMinX * w / Grid; fx1 = (cellMaxX + 1) * w / Grid;
-        if (region == FlattenRegion.Navel)
+    internal static float[] ShareMap(int size, float[] at, float[] points, ushort[] faces)
+    {
+        var map = new float[size * size];
+        Array.Fill(map, -1);
+        int left = size, right = -1, top = size, bottom = -1;
+        for (int i = 0; i < faces.Length; i += 3)
         {
-            fx0 = (int)((NavelU - NavelRu) * w); fx1 = (int)((NavelU + NavelRu) * w) + 1; fy0 = (int)((NavelV - NavelRv) * h); fy1 = (int)((NavelV + NavelRv + NavelShift * strength) * h) + 1;
+            int a = faces[i], b = faces[i + 1], c = faces[i + 2];
+            Vector2 Texel(int p) => new(points[p * ChestFootprint.Stride + 3] * size - 0.5f, points[p * ChestFootprint.Stride + 4] * size - 0.5f);
+            Vector2 pa = Texel(a), pb = Texel(b), pc = Texel(c), low = Vector2.Min(pa, Vector2.Min(pb, pc)), high = Vector2.Max(pa, Vector2.Max(pb, pc));
+            float d = (pb.Y - pc.Y) * (pa.X - pc.X) + (pc.X - pb.X) * (pa.Y - pc.Y);
+            if (d == 0) continue;
+
+            int x0 = Math.Max((int)MathF.Ceiling(low.X), 0), x1 = Math.Min((int)high.X, size - 1), y0 = Math.Max((int)MathF.Ceiling(low.Y), 0), y1 = Math.Min((int)high.Y, size - 1);
+            (left, right, top, bottom) = (Math.Min(left, x0), Math.Max(right, x1), Math.Min(top, y0), Math.Max(bottom, y1));
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float l0 = ((pb.Y - pc.Y) * (x - pc.X) + (pc.X - pb.X) * (y - pc.Y)) / d, l1 = ((pc.Y - pa.Y) * (x - pc.X) + (pa.X - pc.X) * (y - pc.Y)) / d, l2 = 1 - l0 - l1;
+                    if (MathF.Min(l0, MathF.Min(l1, l2)) < -1e-4f) continue;
+                    map[y * size + x] = MathF.Max(map[y * size + x], Math.Clamp(l0 * at[a] + l1 * at[b] + l2 * at[c], 0, 1));
+                }
         }
 
-        float reach = region == FlattenRegion.Navel ? NavelLiftReach : LiftReach;
-        int pad = (int)MathF.Ceiling(MathF.Max(8 * fill, 3 * lift)) + dilate + (int)(3 * feather) + 8;
-        int x0 = Math.Max(fx0 - pad, 0) & ~3, y0 = Math.Max(fy0 - pad, 0) & ~3, x1 = Math.Min((fx1 + pad + 3) & ~3, w), y1 = Math.Min((fy1 + pad + 3) & ~3, h);
+        // One ring of texels a round, each with the largest share beside it.
+        var ring = new List<(int Texel, float Share)>();
+        for (int round = 0; round < Math.Max((int)MathF.Round(DilateAt2048 * size / 2048f), 1); round++)
+        {
+            (left, right, top, bottom) = (Math.Max(left - 1, 0), Math.Min(right + 1, size - 1), Math.Max(top - 1, 0), Math.Min(bottom + 1, size - 1));
+            ring.Clear();
+            for (int y = top; y <= bottom; y++)
+                for (int x = left; x <= right; x++)
+                {
+                    if (map[y * size + x] >= 0) continue;
+
+                    float beside = -1;
+                    for (int v = Math.Max(y - 1, 0); v <= Math.Min(y + 1, size - 1); v++)
+                        for (int u = Math.Max(x - 1, 0); u <= Math.Min(x + 1, size - 1); u++) beside = MathF.Max(beside, map[v * size + u]);
+                    if (beside >= 0) ring.Add((y * size + x, beside));
+                }
+
+            foreach ((int texel, float share) in ring) map[texel] = share;
+        }
+
+        for (int i = 0; i < map.Length; i++) map[i] = MathF.Max(map[i], 0);
+        return map;
+    }
+
+    /// <summary>The next level's shares: the mean of the four texels each of its texels stands for, as its colours are.</summary>
+    static float[] Halved(float[] share, int size)
+    {
+        var half = new float[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int o = 2 * y * 2 * size + 2 * x;
+                half[y * size + x] = (share[o] + share[o + 1] + share[o + 2 * size] + share[o + 2 * size + 1]) / 4;
+            }
+
+        return half;
+    }
+
+    #endregion
+
+    #region One mip level
+
+    readonly record struct Box(int X0, int Y0, int X1, int Y1)
+    {
+        internal bool Meets(Box o) => X0 < o.X1 && o.X0 < X1 && Y0 < o.Y1 && o.Y0 < Y1;
+
+        internal Box With(Box o) => new(Math.Min(X0, o.X0), Math.Min(Y0, o.Y0), Math.Max(X1, o.X1), Math.Max(Y1, o.Y1));
+
+        /// <summary>With what the widest blur reads round it, on block borders, inside the level.</summary>
+        internal Box Padded(int pad, int w, int h) =>
+            new(Math.Max(X0 - pad, 0) & ~3, Math.Max(Y0 - pad, 0) & ~3, Math.Min((X1 + pad + 3) & ~3, w), Math.Min((Y1 + pad + 3) & ~3, h));
+    }
+
+    /// <summary>The sizes above at a level's width.</summary>
+    readonly struct Sizes(int w)
+    {
+        internal readonly int Dilate = Math.Max((int)MathF.Round(DilateAt2048 * w / 2048f), 1);
+        internal readonly float Feather = MathF.Max(FeatherAt2048 * w / 2048f, 0.8f), Fill = MathF.Max(FillAt2048 * w / 2048f, 2f),
+            Detail = MathF.Max(DetailAt2048 * w / 2048f, 0.8f), Lift = MathF.Max(LiftAt2048 * w / 2048f, 2f);
+
+        /// <summary>The navel's margin, as the patch had it.</summary>
+        internal int Pad => (int)MathF.Ceiling(MathF.Max(8 * Fill, 3 * Lift)) + Dilate + (int)(3 * Feather) + 8;
+
+        /// <summary>The chest's: a normal map is filled from as far as the widest fill looks, a colour map is blurred twice.</summary>
+        internal int ChestPad(FlattenKind kind) => (int)MathF.Ceiling(kind == FlattenKind.Diffuse ? 6 * Lift : 8 * Fill) + 8;
+    }
+
+    /// <summary>
+    /// A level by the model's shares: the chest's front, and apart from it the two strips on the sheet's back half that lie under the arms. Each is a
+    /// window of its own, because what lies between them is most of the sheet; windows that meet are one, or on the small levels a block in both
+    /// would be flattened twice.
+    /// </summary>
+    static void FlattenChest(byte[] f, int offset, int w, int h, FlattenKind kind, float[] share)
+    {
+        var sizes = new Sizes(w);
+        List<Box> windows = [];
+        foreach (Box island in Islands(share, w, h))
+        {
+            Box window = island.Padded(sizes.ChestPad(kind), w, h);
+            for (int i = windows.Count - 1; i >= 0; i--)
+                if (windows[i].Meets(window))
+                {
+                    window = window.With(windows[i]);
+                    windows.RemoveAt(i);
+                    i = windows.Count;   // the larger window can meet one it did not meet before
+                }
+
+            windows.Add(window);
+        }
+
+        foreach (Box b in windows)
+        {
+            int ww = b.X1 - b.X0, wh = b.Y1 - b.Y0;
+            var mask = new float[ww * wh];
+            for (int y = 0; y < wh; y++) share.AsSpan((b.Y0 + y) * w + b.X0, ww).CopyTo(mask.AsSpan(y * ww));
+
+            // The surroundings a normal map is filled from: every texel the model leaves alone.
+            var outside = new float[ww * wh];
+            for (int i = 0; i < outside.Length; i++) outside[i] = mask[i] > 0 ? 0 : 1;
+            FlattenWindow(f, offset, w, h, b, kind, mask, outside, FlattenRegion.Chest, 1, sizes);
+        }
+    }
+
+    /// <summary>The boxes of what has a share, split where a column of texels has none.</summary>
+    static List<Box> Islands(float[] share, int w, int h)
+    {
+        var top = new int[w + 1];
+        var bottom = new int[w + 1];   // one past the last; 0: nothing in this column
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (share[y * w + x] > 0)
+                {
+                    if (bottom[x] == 0) top[x] = y;
+                    bottom[x] = y + 1;
+                }
+
+        List<Box> islands = [];
+        for (int x = 0; x < w; x++)
+        {
+            if (bottom[x] == 0) continue;
+
+            var island = new Box(x, top[x], x + 1, bottom[x]);
+            for (; bottom[x + 1] > 0; x++) island = island.With(new Box(x + 1, top[x + 1], x + 2, bottom[x + 1]));
+            islands.Add(island);
+        }
+
+        return islands;
+    }
+
+    /// <summary>The footprint of a woman's painted navel, where it is painted and where it goes: one ellipse over both.</summary>
+    static bool InNavel(int x, int y, int w, int h, float strength)
+    {
+        float half = NavelShift * strength / 2;
+        float du = ((x + 0.5f) / w - NavelU) / NavelRu, dv = ((y + 0.5f) / h - NavelV - half) / (NavelRv + half);
+        return du * du + dv * dv <= 1;
+    }
+
+    static void FlattenNavel(byte[] f, int offset, int w, int h, FlattenKind kind, float strength)
+    {
+        var sizes = new Sizes(w);
+        Box b = new Box((int)((NavelU - NavelRu) * w), (int)((NavelV - NavelRv) * h), (int)((NavelU + NavelRu) * w) + 1, (int)((NavelV + NavelRv + NavelShift * strength) * h) + 1)
+            .Padded(sizes.Pad, w, h);
+        int ww = b.X1 - b.X0, wh = b.Y1 - b.Y0;
+
+        // Masks: the footprint dilated (hard), the feathered strength mask, the outside weight.
+        var hard = new float[ww * wh];
+        for (int y = 0; y < wh; y++)
+            for (int x = 0; x < ww; x++) hard[y * ww + x] = InNavel(b.X0 + x, b.Y0 + y, w, h, strength) ? 1 : 0;
+        var grown = Dilate(hard, ww, wh, sizes.Dilate);
+        var outside = new float[ww * wh];
+        for (int i = 0; i < outside.Length; i++) outside[i] = 1 - grown[i];
+        FlattenWindow(f, offset, w, h, b, kind, Blur(grown, ww, wh, sizes.Feather), outside, FlattenRegion.Navel, strength, sizes);
+    }
+
+    static void FlattenWindow(byte[] f, int offset, int w, int h, Box box, FlattenKind kind, float[] mask, float[] outside, FlattenRegion region, float strength, Sizes sizes)
+    {
+        (int x0, int y0, int x1, int y1) = box;
         int ww = x1 - x0, wh = y1 - y0;
+        float fill = sizes.Fill, detail = sizes.Detail, lift = sizes.Lift, reach = region == FlattenRegion.Navel ? NavelLiftReach : LiftReach;
 
         // Decode the window.
         int bw = w / 4;
@@ -195,15 +364,6 @@ internal static class ChestFlatten
                     }
             }
 
-        // Masks: the footprint dilated (hard), the feathered strength mask, the outside weight.
-        var hard = new float[ww * wh];
-        for (int y = 0; y < wh; y++)
-            for (int x = 0; x < ww; x++) hard[y * ww + x] = Footprint(x0 + x, y0 + y, w, h, region, strength) ? 1 : 0;
-        var grown = Dilate(hard, ww, wh, dilate);
-        var mask = Blur(grown, ww, wh, feather);
-        var outside = new float[ww * wh];
-        for (int i = 0; i < outside.Length; i++) outside[i] = 1 - grown[i];
-
         // The navel: every changed channel is flattened in full, then the painted navel (what the flattening took off) is put back lower and fainter.
         float[][]? before = null;
         float asked = strength;
@@ -219,7 +379,7 @@ internal static class ChestFlatten
             case FlattenKind.VestNormal: Normal(R, ww, wh, outside, mask, strength, fill, detail); Normal(G, ww, wh, outside, mask, strength, fill, detail); break;
             case FlattenKind.BodyNormal: Normal(A, ww, wh, outside, mask, strength, fill, detail); Normal(G, ww, wh, outside, mask, strength, fill, detail); break;
             default:
-                bool grain = region == FlattenRegion.Chest;   // the navel's fine speckle goes with it; a shirt's weave stays
+                bool grain = region != FlattenRegion.Navel;   // the navel's fine speckle goes with it; a shirt's weave stays
                 Diffuse(R, ww, wh, mask, strength, detail, lift, reach, grain); Diffuse(G, ww, wh, mask, strength, detail, lift, reach, grain); Diffuse(B, ww, wh, mask, strength, detail, lift, reach, grain);
                 break;
         }

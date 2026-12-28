@@ -66,7 +66,7 @@ public sealed class GoldenSets
         }
 
         var who = new List<CommandTarget>();
-        for (int i = 1; i < end; i++) who.Add(call.Who(i));
+        for (int i = 1; i < end; i++) who.Add(call.WhoOfAll(i));
 
         List<string> lines = [.. entry.Produce(call, who).Select(item => Line(set, label, item))];
         if (more)

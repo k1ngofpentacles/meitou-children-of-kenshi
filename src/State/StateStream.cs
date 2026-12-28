@@ -24,8 +24,13 @@ public static class StateStream
     /// <summary>The bytes <c>MCOK</c>.</summary>
     public const uint Magic = 0x4B4F434D;
 
-    /// <summary>The version of this layout, and the highest <c>minReader</c> this build reads.</summary>
-    public const ushort Format = 1;
+    /// <summary>The version of this layout, and the highest <c>minReader</c> this build reads. 2: the infant (decision V78 b).</summary>
+    public const ushort Format = 2;
+
+    /// <summary>The lowest format a build must know to read safely what this one writes. 2, in every save, whether an infant is in it
+    /// or not: a build of format 1 does not know <see cref="Phase.Infant"/> and would call the save damaged, while the header makes
+    /// it say that the save is a newer version's (design/state.md 2.2).</summary>
+    public const ushort MinReader = 2;
 
     /// <summary>FNV-1a over the bytes, with the basis and prime of the engine's <c>Rng.StableHash</c>.</summary>
     public static ulong Check(ReadOnlySpan<byte> bytes)

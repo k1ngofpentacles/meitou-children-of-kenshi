@@ -12,6 +12,11 @@ public enum Phase : byte
 
     /// <summary>Grown and still in the child race: a race change that failed, is refused by the race file, or is held by a mark.</summary>
     Grown = 3,
+
+    /// <summary>Stage 2: carried in arms, from the birth until the joining, when the phase becomes <see cref="Held"/> (decision V78 b).
+    /// Only a child born here is one, so the import never gives it. A build of stage 1 does not know the number: a save this build
+    /// writes needs a newer reader (<see cref="StateStream.MinReader"/>).</summary>
+    Infant = 4,
 }
 
 /// <summary>
@@ -46,6 +51,14 @@ public enum ChildFlags
 
     /// <summary>The newborn values were written (decision V74 d). Set by a birth, cleared at the release and by "finish now".</summary>
     Preset = 1 << 7,
+
+    /// <summary>Stage 2: the free screen for this child's hair style and name is still to come (answer 241; decision V143 B). Set
+    /// when a child of a birth joins, cleared when the editor has opened. The import never sets it.</summary>
+    NameDue = 1 << 8,
+
+    /// <summary>Stage 3: born to a mother who is not the player's, and not yet out of the player's faction and in the squad it belongs in
+    /// (design/conception.md 3.13; V223). Saved (design/state.md 2.1), because a save made in the one tick between the two loses the order by which it leaves.</summary>
+    Leaving = 1 << 9,
 }
 
 /// <summary>Why a child that a mark keeps a child became <see cref="Phase.Grown"/> (decision V74). The numbers are saved.</summary>
@@ -74,9 +87,28 @@ public interface ISkinState
 }
 
 /// <summary>
+/// A newborn's look while its birth fills it, before it goes into the live record: the tables of the record that are filled when a newborn's look is
+/// put on. The mark of an infant is not in it. The order in which the record had its keys is not kept; the order of the references under one key is.
+/// </summary>
+public sealed class NewbornLook
+{
+    public Dictionary<string, float> Floats { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, string> Strings { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, bool> Bools { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The record's <c>Vector3S</c>.</summary>
+    public Dictionary<string, Vector3> Vectors { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, List<FcsReference>> References { get; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>
 /// A child the mod tracks, by lasting id (design/00-core.md, "A child"; the full list of fields is design/state.md 2.1, their meaning
 /// is in the owning area's file). Every field is saved unless it says otherwise, in the order of design/state.md 2.2 with the four
-/// fields of decisions V73 and V74 and <see cref="GrownEye"/> of V90. It holds no rule: areas change it and raise <c>CokWorld.Revision</c>.
+/// fields of decisions V73 and V74, <see cref="GrownEye"/> of V90 and, after it, the infant's five fields of V78 b. It holds no
+/// rule: areas change it and raise <c>CokWorld.Revision</c>.
 /// </summary>
 public sealed class Child(long lasting) : ISkinState
 {
@@ -148,7 +180,8 @@ public sealed class Child(long lasting) : ISkinState
     /// <summary>Per stat name (33), what was inherited, before any multiplier.</summary>
     public Dictionary<string, float> StatBonus { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The inherited hair colour. Set at a birth; a family link leaves it null.</summary>
+    /// <summary>The inherited hair colour. Set at a birth; a family link leaves it null. Once the player has chosen another one it is
+    /// that one, and the colour of before is <see cref="BornHair"/>.</summary>
     public (float Colour, float Saturation, float Brightness)? Hair { get; set; }
 
     public Vector3? Skin { get; set; }
@@ -179,14 +212,40 @@ public sealed class Child(long lasting) : ISkinState
     /// value that does not fit the sex and the child colour as 0.</summary>
     public byte GrownEye { get; set; }
 
+    /// <summary>The hair colour the child had before the player first chose another one for it (design/growth.md 3.10); null while nobody
+    /// has. Its <see cref="Genes"/> get it in place of <see cref="Hair"/>, so that a chosen colour is never passed on (answers 128 and 249).</summary>
+    public (float Colour, float Saturation, float Brightness)? BornHair { get; set; }
+
+    // The infant (stage 2; design/childhood.md 2.1 and 4.12).
+    /// <summary>The day the carried stage began, moved when its length changes. Null: never an infant. <c>Person.BornDay</c> stays
+    /// the day of the birth, and <see cref="HoldBornDay"/> is then the day of the joining.</summary>
+    public double? InfantDay { get; set; }
+
+    /// <summary>The length of the stage that <see cref="InfantDay"/> was last reckoned with.</summary>
+    public double InfantDaysInForce { get; set; }
+
+    /// <summary>The rest the infant has in hand, in hours of the game's clock, 0 to 1; at 0 it frets (answer 242; V139). It is the
+    /// infant's own, whoever carries it, and saved, so that neither a hand-over nor a load calms it. A new object has 0: whoever
+    /// makes an infant gives it the full hour.</summary>
+    public double InfantRest { get; set; }
+
+    /// <summary>The name the birth of an infant drew, which it gets at its joining (V143 A). Null for everybody else, and for an infant whose data was lost.</summary>
+    public string? InfantName { get; set; }
+
+    /// <summary>The lasting id of the carrier whose ranged switch the mod turned off, so that she gets it back after a load too
+    /// (answer 204). Null: the mod has turned none off.</summary>
+    public long? RangedOffFor { get; set; }
+
+    /// <summary>Stage 3: set for a child of the world the player has met, a former child of the player's included; null for the player's
+    /// children (design/npc.md 2.1). It decides the section the child is saved in: <c>npc</c> with it, <c>children</c> without.</summary>
+    public NpcPart? Npc { get; set; }
+
     /// <summary>Bytes of this record that a newer build wrote after the fields this build knows. Written back after them.</summary>
     public byte[] Tail { get; set; } = [];
 
     public bool Has(ChildFlags flag) => (Flags & flag) != 0;
 
     public void Set(ChildFlags flag, bool on) => Flags = on ? Flags | flag : Flags & ~flag;
-
-    // Stage 3 adds Npc (design/npc.md 2.1); a child with it is saved in the section npc, which this build keeps as bytes.
 }
 
 /// <summary>The drawn side of a child (design/look.md 2.1), with <see cref="PresetSeen"/> of decision V74 d.</summary>
@@ -248,7 +307,11 @@ public sealed class ChildModelState
     /// <summary>Not saved: the parts <c>cok-look-part</c> switched off for a picture (head, sculpt, chest, factors, maps, all).</summary>
     internal HashSet<string> PartsOff { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Not saved: the age <c>cok-baby-age</c> draws the child at, 0 to 3, in place of its drawn age, for pictures. The age
+    /// machinery does not see it.</summary>
+    internal double? BabyAge { get; set; }
+
     /// <summary>Not saved: set by the import for a child it brought from a Kenshi save, and read once when the model first sees
-    /// the child (design/look.md 2.1, "When it is made").</summary>
+    /// the child (design/look.md 2.1, "When it is made"). It stays set on the child of a drawing before the meeting (<see cref="StrangerMarks.Put"/>).</summary>
     internal bool FromImport { get; set; }
 }

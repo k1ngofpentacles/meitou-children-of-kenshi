@@ -60,7 +60,7 @@ internal static class ChildHair
         if (own.Length > 0) look.Strings["hair style"] = own[Pick(style, look) % (uint)own.Length];
     }
 
-    private static bool IsHair(GameDatabase db, string id) =>
+    internal static bool IsHair(GameDatabase db, string id) =>
         db.Find(id) is { Type: FcsRecordType.Attachment } hair && hair.GetInt("attach slot", (int)AttachSlot.Hair) == (int)AttachSlot.Hair;
 
     /// <summary>The same look gives the same style on every PC: from the style that was rolled and the numbers of the hair colour.</summary>

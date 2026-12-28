@@ -8,10 +8,11 @@ public enum Waiting : byte
 {
     None = 0,
 
-    /// <summary>The faction has no room.</summary>
+    /// <summary>The faction has no room, and she has been warned of it (<see cref="Cycle.NoRoomSince"/>).</summary>
     Faction = 1,
 
-    /// <summary>No free ground, or the engine refused the spawn.</summary>
+    /// <summary>The engine refused the spawn although there is ground, a fault. Where there is no ground the child is lost (answer 197).
+    /// Of a stillbirth (<see cref="Cycle.StillbornFor"/>) it does mean the want of ground.</summary>
     Place = 2,
 }
 
@@ -28,7 +29,9 @@ public readonly record struct Verdict(Block Block, bool OnFather, int Part, long
     public static readonly Verdict Nothing = new(Block.None, false, -1, 0);
 }
 
-public enum PregnancyEnd { Birth, Miscarriage, Cancelled, MotherDied }
+/// <summary>How a pregnancy ended. A stillbirth: the child was due and could not be born (answer 168); <see cref="Cycle.StillbornFor"/> has why.
+/// <c>MotherGone</c>: the game does not keep a woman any more who had left the player (design/conception.md 3.13).</summary>
+public enum PregnancyEnd { Birth, Miscarriage, Cancelled, MotherDied, Stillbirth, MotherGone }
 
 /// <summary>
 /// Fertility cycle, pregnancy and cooldown of one woman ever tracked, by lasting id (design/conception.md 2.1, with
@@ -72,8 +75,21 @@ public sealed class Cycle(long lasting)
     public bool NoticedWaiting { get; set; }
 
     /// <summary>A copy of the pregnancy's three <c>Own</c> values under the names Stomach, Waist, Posture, a null left out. It must
-    /// outlive the pregnancy until the shape has been taken off her look record.</summary>
+    /// outlive the pregnancy until the shape has been taken off her look record, which that of a woman who died with it never is.</summary>
     public Dictionary<string, float> OwnShape { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Stage 2: the day since which she has been warned that the faction has no room for the child she is soon to bear
+    /// (design/conception.md 2.1; answer 196). Null: no warning stands.</summary>
+    public double? NoRoomSince { get; set; }
+
+    /// <summary>Stage 2: the step of the shape on her when she died, 0 to 32, pregnant or with a shape that had not come off her yet; null for
+    /// everybody else. Her body keeps that shape at every load: the game's save has only the three sliders of it, and the rest is worked out
+    /// from this (V214; V218, point 5).</summary>
+    public int? DiedAtStep { get; set; }
+
+    /// <summary>Stage 3: she is pregnant and not the player's any more (design/conception.md 3.13; the class of that name).
+    /// Choice: it goes with the pregnancy, whatever ended it, and not only when she is the player's again: without one it would say nothing.</summary>
+    public bool Outside { get; set; }
 
     public byte[] Tail { get; set; } = [];
 
@@ -107,6 +123,10 @@ public sealed class Cycle(long lasting)
     public bool BirthWarned { get; set; }
 
     public bool OwnSquad { get; set; }
+
+    /// <summary>Stage 2: what her last stillbirth was for, <see cref="Waiting.Faction"/> or <see cref="Waiting.Place"/>. Set before
+    /// <c>PregnancyEnded</c> is raised, which has no argument for it; the notice names the cause (decision V110).</summary>
+    public Waiting StillbornFor { get; set; }
 
     /// <summary>Her id in this world while she is active, else none.</summary>
     public CharacterId Id { get; set; } = CharacterId.None;

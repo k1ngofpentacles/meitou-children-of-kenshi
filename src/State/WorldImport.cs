@@ -23,8 +23,9 @@ internal interface IImportWorld
 }
 
 /// <summary>What the match of the characters found: old id to new id for those whose id is another now, the three counts of the
-/// line <c>ids after import:</c>, and the present ids of the characters that got no match (step 6b).</summary>
-internal sealed record IdMatch(IReadOnlyDictionary<long, long> Map, int Kept, int Mapped, int NotFound, IReadOnlyList<long> Unmatched);
+/// line <c>ids after import:</c>, the present ids of the characters that got no match (step 6b), and the old ids of the player's
+/// characters that came along, kept or mapped (step 6).</summary>
+internal sealed record IdMatch(IReadOnlyDictionary<long, long> Map, int Kept, int Mapped, int NotFound, IReadOnlyList<long> Unmatched, IReadOnlySet<long> Came);
 
 /// <summary>
 /// A world import (design/state.md 4.3): the game imports a save into a new world, without the files of the code mods, so the mod
@@ -33,10 +34,6 @@ internal sealed record IdMatch(IReadOnlyDictionary<long, long> Map, int Kept, in
 /// </summary>
 internal static class WorldImport
 {
-    // The engine's class for the container is internal (ModSaveFile.cs): the bytes "MTMD", read as a little-endian number.
-    private const uint Magic = 0x444D544D;
-    private const int ContainerFormat = 1;
-
     /// <summary>Steps 1 to 7. The state is in the world's tables when the answer is <see cref="WorldOrigin.Recovered"/>; with the
     /// other answer the world is either suspended or starts with empty tables.
     /// Choice: a world import whose file cannot be read has the origin <c>WorldImportWithoutState</c>, which is what a later
@@ -46,7 +43,7 @@ internal static class WorldImport
         // 1: no folder is as no file (design/state.md 10.1), and no file is right for a Kenshi save.
         if (engine?.SaveFolder is not { Length: > 0 } folder) return WorldOrigin.WorldImportWithoutState;
 
-        string path = Path.Combine(folder, SaveFolder.ModDataDirectory, world.Host.ModId + ".dat");
+        string path = ModContainer.PathIn(folder, world.Host.ModId);
         if (!File.Exists(path)) return WorldOrigin.WorldImportWithoutState;
 
         // 2 and 3: a file that is there but cannot be read suspends the mod; it never falls through to the originals' keys.
@@ -55,7 +52,7 @@ internal static class WorldImport
         try
         {
             file = File.ReadAllBytes(path);
-            entry = Entry(file, CokSystem.Name);
+            entry = ModContainer.Entry(file, CokSystem.Name);
         }
         catch (Exception e)
         {
@@ -71,18 +68,7 @@ internal static class WorldImport
         // with nothing to keep wrote that (4.4). 4.3 names neither.
         if (entry is not { Length: > 0 }) return WorldOrigin.WorldImportWithoutState;
 
-        // The people of the towns do not come along: dropped first, while every id still means who it meant in the old world.
-        StateReadResult read = StateReader.Read(entry);
-        try
-        {
-            if (read.Tables is not null) DropStrangers(read.Tables);
-        }
-        catch (StateDamagedException e)
-        {
-            read = Damaged(e);
-        }
-
-        if (!world.TakeState(entry, read)) return WorldOrigin.WorldImportWithoutState;
+        if (!world.TakeState(entry, StateReader.Read(entry))) return WorldOrigin.WorldImportWithoutState;
 
         // 4 and 5. From here on an error leaves the entry kept, and Ready suspends the mod for it. Without the file of the ids nobody
         // has a match.
@@ -93,8 +79,17 @@ internal static class WorldImport
         {
             IdMatch match = Match(residents, entries, world.Host.Trace.Contains("import") ? world.Log : null);
             world.Log($"ids after import: {match.Kept} kept, {match.Mapped} mapped, {match.NotFound} not found");
+
+            // The people of the towns do not come along: dropped while every id still means who it meant in the old world.
+            DropStrangers(tables, match.Came);
             Replace(tables, match.Map);
             unmatched = match.Unmatched;
+        }
+        else
+        {
+            // Choice: every record of a stranger goes, one of somebody who is the player's too: without the old ids nobody can say which
+            // of them that is. V221 does not name the case.
+            DropStrangers(tables, new HashSet<long>());
         }
 
         DropAbsent(tables, inWorld);                                                        // 6
@@ -113,30 +108,6 @@ internal static class WorldImport
     // "another format number suspends the mod", and 4.4 has no reason of its own for it.
     private static StateReadResult Damaged(Exception e) =>
         new(null, StateReader.Damaged, $"world import: {(e is StateDamagedException ? e.Message : $"{e.GetType().Name}: {e.Message}")}", []);
-
-    /// <summary>
-    /// Step 2: the entry of one system in the file of a code mod (docs/formats/save.md, "Mod data"), or null when the file has none.
-    /// It throws for a file that is not one. As the engine reads it: of two entries with one name the last counts, and what stands
-    /// after the last entry is not looked at.
-    /// </summary>
-    internal static byte[]? Entry(byte[] file, string system)
-    {
-        var c = new StateCursor(file, 0, file.Length, null);
-        if (c.UInt32() != Magic) throw new StateDamagedException("not a file of a code mod");
-
-        int format = c.Int32();
-        if (format != ContainerFormat) throw new StateDamagedException($"format {format} of the file, this build reads {ContainerFormat}");
-
-        byte[]? found = null;
-        for (int left = c.Count(); left > 0; left--)
-        {
-            string name = c.Str();
-            byte[] data = c.Bytes(c.Count());
-            if (name == system) found = data;
-        }
-
-        return found;
-    }
 
     /// <summary>The ids the imported save gave its characters, read by the engine's own reader. Null, with one line, when there is no
     /// file or it cannot be read: then no id is mapped.
@@ -169,6 +140,7 @@ internal static class WorldImport
     /// line answers whether ids survive (open item O1), and 4.3 defines none of its counts. The engine gives a character whose template's
     /// mod was removed the template of a stand-in and leaves it its id (SavedPopulation.cs). Nothing is noted for it, as 4.3 says.
     /// Choice: for step 6b such a character is one without a match all the same, because step 4 asks for the handle and the template.
+    /// Choice: for step 6 it came along: it is the same person, and an ordinary child's record stays with a stand-in too.
     /// Choice: when two characters find the same entry (a save with one handle twice), the one that has the old id now keeps it, and
     /// without such a one nobody is mapped: 4.3 does not name the case, and one id cannot become two.
     /// </summary>
@@ -177,6 +149,7 @@ internal static class WorldImport
         ILookup<Hand, SaveLastingIds.Entry> byHand = entries.ToLookup(entry => entry.Hand);
         var claims = new Dictionary<long, List<long>>();
         var unmatched = new List<long>();
+        var came = new HashSet<long>();
         int kept = 0, notFound = 0;
         foreach (ImportedCharacter character in characters)
         {
@@ -194,7 +167,11 @@ internal static class WorldImport
             if (found.Length != 1)
             {
                 unmatched.Add(character.Lasting);
-                if (sameId) kept++;
+                if (sameId)
+                {
+                    kept++;
+                    came.Add(character.Lasting);
+                }
                 else notFound++;
                 continue;
             }
@@ -210,10 +187,15 @@ internal static class WorldImport
             if (now.Contains(old))
             {
                 kept++;
+                came.Add(old);
                 notFound += now.Count - 1;
                 unmatched.AddRange(now.Where(id => id != old));
             }
-            else if (now.Count == 1) map.Add(old, now[0]);
+            else if (now.Count == 1)
+            {
+                map.Add(old, now[0]);
+                came.Add(old);
+            }
             else
             {
                 notFound += now.Count;
@@ -221,7 +203,7 @@ internal static class WorldImport
             }
         }
 
-        return new IdMatch(map, kept, map.Count, notFound, unmatched);
+        return new IdMatch(map, kept, map.Count, notFound, unmatched, came);
     }
 
     /// <summary>
@@ -265,6 +247,9 @@ internal static class WorldImport
         Rekey(tables.Genes, Key, static (genes, id) => genes.Lasting = id);
         Rekey(tables.Kept, Key, static (kept, id) => kept.Lasting = id);
         Rekey(tables.Families, Key, static (_, _) => { });
+        Rekey(tables.NpcGrown, Key, static (_, _) => { });
+        foreach (Child child in tables.Children.Values)
+            if (child.RangedOffFor is long carrier) child.RangedOffFor = Key(carrier);
 
         long[] seen = [.. tables.Seen];
         tables.Seen.Clear();
@@ -353,49 +338,37 @@ internal static class WorldImport
 
     /// <summary>
     /// Step 6, for the people of the towns: every child with <c>Npc</c> set and all of <c>NpcGrown</c> go, with the <c>Genes</c> it
-    /// names; <c>PausedDay</c> stays.
-    /// Choice: until stage 3 is built this build has the section <c>npc</c> only as bytes, written by a later build. The section is
-    /// rewritten here by the layout of design/npc.md 2.2, with both lists empty and what a still later build put at its end kept.
+    /// names; <c>PausedDay</c> stays, and so do the bytes a later build put at the section's end.
+    /// Not of somebody who is the player's (V221, point 2): one that joined in the last tick before the save, or while the mod was off,
+    /// is still recorded there as one of the world. The first step handles it as one that joins, as after a load
+    /// (<see cref="NpcChildren"/>, <c>TakeUntold</c>).
     /// </summary>
-    internal static void DropStrangers(StateTables tables)
+    /// <param name="came">The old ids of the player's characters that came along.</param>
+    internal static void DropStrangers(StateTables tables, IReadOnlySet<long> came)
     {
-        int at = tables.Unknown.FindIndex(section => section.Name == "npc");
-        if (at < 0) return;
-
-        UnknownSection old = tables.Unknown[at];
-        var outer = new StateCursor(old.Payload, 0, old.Payload.Length, null);
-        StateCursor c = outer.Rec();
-        double? pausedDay = c.OptDouble("npc.pausedDay");
-        for (int left = c.AtEnd ? 0 : c.Count(); left > 0; left--) c.Rec();
-        for (int left = c.AtEnd ? 0 : c.Count(); left > 0; left--)
+        foreach (long id in tables.Children.Values.Where(static child => child.Npc is not null).Select(static child => child.Lasting).Where(id => !came.Contains(id)).ToList())
+            tables.Children.Remove(id);
+        foreach (long id in tables.NpcGrown.Keys.Where(id => !came.Contains(id)).ToList())
         {
-            tables.Genes.Remove(c.Int64());
-            c.Double();
+            tables.Genes.Remove(id);
+            tables.NpcGrown.Remove(id);
         }
-
-        using var stream = new MemoryStream();
-        using var w = new BinaryWriter(stream);
-        w.Write(0);                                                                         // the record's length, set below
-        w.Write(pausedDay.HasValue);
-        if (pausedDay is double day) w.Write(day);
-        w.Write(0);
-        w.Write(0);
-        w.Write(c.Rest());
-        int length = (int)stream.Length - sizeof(int);
-        w.Write(outer.Rest());
-        w.Seek(0, SeekOrigin.Begin);
-        w.Write(length);
-        w.Flush();
-        tables.Unknown[at] = old with { Payload = stream.ToArray() };
     }
 
-    /// <summary>Step 6, for those who did not come along: their entries of <c>Children</c>, <c>Women</c> and <c>Families</c> go.
-    /// <c>People</c>, <c>Genes</c>, <c>Kept</c>, <c>Seen</c> and the quest stay.</summary>
+    /// <summary>Step 6, for those who did not come along: their entries of <c>Children</c>, <c>Women</c> and <c>Families</c> go, and an
+    /// infant's <c>RangedOffFor</c> that names one of them becomes null.
+    /// <c>People</c>, <c>Genes</c>, <c>Kept</c>, <c>Seen</c> and the quest stay.
+    /// Choice: a pregnant woman who had left the player keeps her entry too, for the look that ends her pregnancy right after the import
+    /// (<see cref="Outside.LookForGone"/>; "A world import leaves her behind and ends by the same look", V200, point 4 a); design/state.md 4.3
+    /// has every such entry of <c>Women</c> go.</summary>
     internal static void DropAbsent(StateTables tables, Func<long, bool> inWorld)
     {
         foreach (long id in tables.Children.Keys.Where(id => !inWorld(id)).ToList()) tables.Children.Remove(id);
-        foreach (long id in tables.Women.Keys.Where(id => !inWorld(id)).ToList()) tables.Women.Remove(id);
+        foreach (long id in tables.Women.Values.Where(woman => woman is not { Outside: true, Pregnancy: not null } && !inWorld(woman.Lasting)).Select(static woman => woman.Lasting).ToList())
+            tables.Women.Remove(id);
         foreach (long id in tables.Families.Keys.Where(id => !inWorld(id)).ToList()) tables.Families.Remove(id);
+        foreach (Child child in tables.Children.Values)
+            if (child.RangedOffFor is long carrier && !inWorld(carrier)) child.RangedOffFor = null;
     }
 
     /// <summary>

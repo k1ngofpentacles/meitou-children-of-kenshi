@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 
 namespace MeitouChildrenOfKenshi;
 
@@ -56,6 +57,7 @@ public static class StateReader
             Parse(known, "children", tables, notes, c => Children(c, tables));
             Parse(known, "women", tables, notes, c => Women(c, tables));
             Parse(known, "genes", tables, notes, c => GenesOf(c, tables));
+            Parse(known, "npc", tables, notes, c => Npc(c, tables));
             Parse(known, "quest", tables, notes, c => Quest(c, tables));
             Parse(known, "misc", tables, notes, c => Misc(c, tables));
             Parse(known, "kept", tables, notes, c => Kept(c, tables));
@@ -138,82 +140,143 @@ public static class StateReader
         int count = c.Count();
         for (int i = 0; i < count; i++)
         {
-            StateCursor r = c.Rec();
-            var child = new Child(r.Int64());
-            child.Phase = Member<Phase>(r.Byte((byte)child.Phase), "phase");
-            child.TemplateId = r.Str(child.TemplateId);
-            child.RaceKey = r.Str(child.RaceKey);
-            child.Female = r.Bool(false);
-            child.HoldBornDay = r.OptDouble("children.holdBornDay");
-            child.GrowthBornDay = r.OptDouble("children.growthBornDay");
-            child.LastGrowthDay = r.OptDouble("children.lastGrowthDay");
-            child.DaysInForce = r.Double(child.DaysInForce, "children.daysInForce");
-            child.GrowthDaysOverride = r.OptDouble("children.growthDaysOverride");
-            child.RollKind = r.OptInt32() is int kind ? Member<DrawKind>(kind, "rollKind") : null;
-            child.RollEntity = r.Int64(child.RollEntity);
-            child.RollIndex = r.Int64(child.RollIndex);
-            NMap(r, t, child.Rule, "children.rule");
-            NMap(r, t, child.Start, "children.start");
-            NMap(r, t, child.Target, "children.target");
-            NMap(r, t, child.Goal, "children.goal");
-            NMap(r, t, child.Stats, "children.stats");
-            child.HoldDaysInForce = r.Double(child.HoldDaysInForce, "children.holdDaysInForce");
-            child.LastHoldDay = r.OptDouble("children.lastHoldDay");
-            child.HoldDaysOverride = r.OptDouble("children.holdDaysOverride");
-            child.HoldStatMult = r.OptSingle("children.holdStatMult");
-            child.ReleaseDay = r.OptDouble("children.releaseDay");
-            child.FollowStartProgress = r.OptSingle("children.followStartProgress");
-            child.LastFollowDay = r.OptDouble("children.lastFollowDay");
-            NMap(r, t, child.FollowFrom, "children.followFrom");
-            NMap(r, t, child.StatBonus, "children.statBonus");
-            child.Hair = r.Opt3("children.hair");
-            child.Skin = Vec(r.Opt3("children.skin"));
-            if (!r.AtEnd)
-            {
-                int flags = r.Count();
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                for (int f = 0; f < flags; f++)
-                {
-                    string name = r.Str();
-                    if (!seen.Add(name)) throw new StateDamagedException($"the flag {name} stands twice");
-
-                    // Only a single member by its own name is a flag of this build; a number or a list of names is not.
-                    if (Enum.TryParse(name, false, out ChildFlags flag) && flag != ChildFlags.None && flag.ToString() == name
-                        && Enum.IsDefined(flag))
-                    {
-                        child.Flags |= flag;
-                    }
-                    else
-                    {
-                        child.UnknownFlags.Add(name);
-                    }
-                }
-            }
-
-            if (r.RecOrNone() is StateCursor m)
-            {
-                ChildModelState model = child.Model;
-                model.Age = m.Double(model.Age, "children.model.age");
-                model.HeldSeen = m.Bool(false);
-                model.GrowthR = m.OptDouble("children.model.growthR");
-                model.T0 = m.OptDouble("children.model.t0");
-                model.HasDrawn = m.Bool(false);
-                NMap(m, t, model.Base, "children.model.base");
-                model.A0 = m.Double(model.A0, "children.model.a0");
-                model.P0 = m.Double(model.P0, "children.model.p0");
-                model.HoldR = m.OptDouble("children.model.holdR");
-                model.DrawnAge = m.Double(model.DrawnAge, "children.model.drawnAge");
-                model.PresetSeen = m.Bool(false);
-                model.Tail = m.Rest();
-            }
-
-            FaceSkin(r, child, "children.freckles");
-            child.GrownBy = Member<GrownBy>(r.Byte(0), "grownBy");
-            child.AdultHeadRoll = r.OptDouble("children.adultHeadRoll");
-            child.GrownEye = r.Byte(0);
-            child.Tail = r.Rest();
+            Child child = ChildRecord(c.Rec(), t);
             Add(t.Children, child.Lasting, child, "children");
         }
+    }
+
+    /// <summary>The child record of design/state.md 2.2, the same in the sections <c>children</c> and <c>npc</c>.</summary>
+    private static Child ChildRecord(StateCursor r, StateTables t)
+    {
+        var child = new Child(r.Int64());
+        child.Phase = Member<Phase>(r.Byte((byte)child.Phase), "phase");
+        child.TemplateId = r.Str(child.TemplateId);
+        child.RaceKey = r.Str(child.RaceKey);
+        child.Female = r.Bool(false);
+        child.HoldBornDay = r.OptDouble("children.holdBornDay");
+        child.GrowthBornDay = r.OptDouble("children.growthBornDay");
+        child.LastGrowthDay = r.OptDouble("children.lastGrowthDay");
+        child.DaysInForce = r.Double(child.DaysInForce, "children.daysInForce");
+        child.GrowthDaysOverride = r.OptDouble("children.growthDaysOverride");
+        child.RollKind = r.OptInt32() is int kind ? Member<DrawKind>(kind, "rollKind") : null;
+        child.RollEntity = r.Int64(child.RollEntity);
+        child.RollIndex = r.Int64(child.RollIndex);
+        NMap(r, t, child.Rule, "children.rule");
+        NMap(r, t, child.Start, "children.start");
+        NMap(r, t, child.Target, "children.target");
+        NMap(r, t, child.Goal, "children.goal");
+        NMap(r, t, child.Stats, "children.stats");
+        child.HoldDaysInForce = r.Double(child.HoldDaysInForce, "children.holdDaysInForce");
+        child.LastHoldDay = r.OptDouble("children.lastHoldDay");
+        child.HoldDaysOverride = r.OptDouble("children.holdDaysOverride");
+        child.HoldStatMult = r.OptSingle("children.holdStatMult");
+        child.ReleaseDay = r.OptDouble("children.releaseDay");
+        child.FollowStartProgress = r.OptSingle("children.followStartProgress");
+        child.LastFollowDay = r.OptDouble("children.lastFollowDay");
+        NMap(r, t, child.FollowFrom, "children.followFrom");
+        NMap(r, t, child.StatBonus, "children.statBonus");
+        child.Hair = r.Opt3("children.hair");
+        child.Skin = Vec(r.Opt3("children.skin"));
+        if (!r.AtEnd)
+        {
+            int flags = r.Count();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int f = 0; f < flags; f++)
+            {
+                string name = r.Str();
+                if (!seen.Add(name)) throw new StateDamagedException($"the flag {name} stands twice");
+
+                // Only a single member by its own name is a flag of this build; a number or a list of names is not.
+                if (Enum.TryParse(name, false, out ChildFlags flag) && flag != ChildFlags.None && flag.ToString() == name
+                    && Enum.IsDefined(flag))
+                {
+                    child.Flags |= flag;
+                }
+                else
+                {
+                    child.UnknownFlags.Add(name);
+                }
+            }
+        }
+
+        if (r.RecOrNone() is StateCursor m)
+        {
+            ChildModelState model = child.Model;
+            model.Age = m.Double(model.Age, "children.model.age");
+            model.HeldSeen = m.Bool(false);
+            model.GrowthR = m.OptDouble("children.model.growthR");
+            model.T0 = m.OptDouble("children.model.t0");
+            model.HasDrawn = m.Bool(false);
+            NMap(m, t, model.Base, "children.model.base");
+            model.A0 = m.Double(model.A0, "children.model.a0");
+            model.P0 = m.Double(model.P0, "children.model.p0");
+            model.HoldR = m.OptDouble("children.model.holdR");
+            model.DrawnAge = m.Double(model.DrawnAge, "children.model.drawnAge");
+            model.PresetSeen = m.Bool(false);
+            model.Tail = m.Rest();
+        }
+
+        FaceSkin(r, child, "children.freckles");
+        child.GrownBy = Member<GrownBy>(r.Byte(0), "grownBy");
+        child.AdultHeadRoll = r.OptDouble("children.adultHeadRoll");
+        child.GrownEye = r.Byte(0);
+        child.BornHair = r.Opt3("children.bornHair");
+        child.InfantDay = r.OptDouble("children.infantDay");
+        child.InfantDaysInForce = r.Double(0, "children.infantDaysInForce");
+        child.InfantRest = r.Double(0, "children.infantRest");
+        child.InfantName = r.OptStr();
+        child.RangedOffFor = r.OptInt64();
+        child.Tail = r.Rest();
+        return child;
+    }
+
+    /// <summary>The section <c>npc</c> (design/npc.md 2.2). A save without it never comes here: nobody met, nobody grown, no pause. A child
+    /// that stands here and in <c>children</c> too is the same key twice.</summary>
+    private static void Npc(StateCursor c, StateTables t)
+    {
+        StateCursor r = c.Rec();
+        t.PausedDay = r.OptDouble("npc.pausedDay");
+        if (!r.AtEnd)
+        {
+            int met = r.Count();
+            for (int i = 0; i < met; i++)
+            {
+                StateCursor x = r.Rec();
+                Child child = ChildRecord(x.Rec(), t);
+                var part = new NpcPart();
+                part.MetDay = x.Double(part.MetDay, "npc.metDay");
+                part.AppliedStep = x.Int32(part.AppliedStep);
+                part.Former = x.Bool(false);
+                part.Shown = x.Bool(false);
+                part.Pace = x.Double(part.Pace, "npc.pace");
+                part.AwaySince = x.OptDouble("npc.awaySince");
+                part.Tail = x.Rest();
+                child.Npc = part;
+                Add(t.Children, child.Lasting, child, "npc");
+            }
+        }
+
+        if (!r.AtEnd)
+        {
+            int grown = r.Count();
+            for (int i = 0; i < grown; i++)
+            {
+                long lasting = r.Int64();
+                double day = r.Double();
+                if (!double.IsFinite(day))
+                {
+                    // Choice: a day that is not finite is read as 0 and its entry stays. design/state.md 4.4 reads such a field as absent,
+                    // and the maps of sliders then have no entry; here that the entry is there is what a rule asks (it names the Genes
+                    // that go with the stranger), and the day alone is the field that cannot be read.
+                    r.Note("npc.npcGrown");
+                    day = 0;
+                }
+
+                Add(t.NpcGrown, lasting, day, "npcGrown");
+            }
+        }
+
+        t.NpcTail = r.Rest();
     }
 
     private static void Women(StateCursor c, StateTables t)
@@ -272,6 +335,9 @@ public static class StateReader
             cycle.NoticedTrying = r.Int64(cycle.NoticedTrying);
             cycle.NoticedWaiting = r.Bool(false);
             NMap(r, t, cycle.OwnShape, "women.ownShape");
+            cycle.NoRoomSince = r.OptDouble("women.noRoomSince");
+            cycle.DiedAtStep = r.OptInt32();
+            cycle.Outside = r.Bool(false);
             cycle.Tail = r.Rest();
             Add(t.Women, cycle.Lasting, cycle, "women");
         }
@@ -470,6 +536,13 @@ public static class StateReader
             if (float.IsFinite(value)) map[name] = value;
             else r.Note(what + "." + name);
         }
+    }
+
+    private static void Map<T>(StateCursor r, Dictionary<string, T> map, Func<StateCursor, T> value, string what)
+    {
+        if (r.AtEnd) return;
+
+        for (int left = r.Count(); left > 0; left--) Add(map, r.Str(), value(r), what);
     }
 
     private static T Member<T>(int value, string what) where T : struct, Enum

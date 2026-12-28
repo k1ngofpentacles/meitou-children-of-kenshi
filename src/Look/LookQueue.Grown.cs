@@ -15,7 +15,7 @@ internal readonly record struct LookKey(long? Lasting, CharacterId Id)
 /// <summary>
 /// The looks of grown characters, who have no <see cref="Child"/> (design/faceskin.md 3.6, 3.7; design/look.md 3.1 point 2b and 4):
 /// those who came of age with this mod keep their face skin for life, and an adult who grew up under the originals gets the grown
-/// eye. Nothing else is drawn on them: no slider, no factor, no layer. The side entry hangs on the look's record, so whoever has a
+/// eye. Nothing else is drawn on them: no slider, no factor, no layer (a pregnancy is LookQueue.Pregnant.cs's). The side entry hangs on the look's record, so whoever has a
 /// new record gets it again here.
 /// </summary>
 internal sealed partial class LookQueue
@@ -167,6 +167,10 @@ internal sealed partial class LookQueue
         if (Engine is not { } engine || _world.Growth.Engine?.Find(genes.Lasting) is not { IsNone: false } id || engine.Look(id) is not { } body
             || FaceSkin.SideFor(genes, _world.Clock.Day) is not { } due)
             return false;
+
+        // Choice: a dead man is let go by his body too. Growth asks the family tree, which knows nobody of the world (design/npc.md 4.6), and the queue drops
+        // a look for the dead: a stranger's body would be asked for a new beard each day for as long as it lies there. design/faceskin.md 3.7 names no dead.
+        if (body.Dead) return true;
 
         if (_world.Children.TryGetValue(genes.Lasting, out Child? child))
         {

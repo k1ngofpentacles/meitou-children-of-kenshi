@@ -56,18 +56,25 @@ internal static class LookWriter
         List<SaveItem> items = cold.Inventory is { } inventory ? SavedKit.FromInventory(inventory) : [];
         int seed = look.Loadout?.Seed ?? 0;
         GameRecord? faction = (uint)cold.Faction < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(cold.Faction).Id) : null;
-        if (Build(data, looks, cold, record, items, seed, faction, null) is not { } shown) { refused = "the look could not be built"; return null; }
+        if (Build(data, looks, cold, record, items, seed, faction, null, HeadgearHairMode.Default) is not { } shown) { refused = "the look could not be built"; return null; }
 
-        // 7. The look without the hidden slots, from the same record.
+        // 7. The look its owner sees, from the same record: without the hidden slots and with the player's choice for the hair under
+        // headgear, when there is either. The one above has neither, as the engine's own ApplyLook builds the two.
         CharacterAppearance? own = null;
-        if (cold.HiddenSlots is { Count: > 0 } hidden && (own = Build(data, looks, cold, record, items, seed, faction, hidden)) is null)
+        if ((cold.HiddenSlots is { Count: > 0 } || cold.HeadgearHair != HeadgearHairMode.Default)
+            && (own = Build(data, looks, cold, record, items, seed, faction, cold.HiddenSlots, cold.HeadgearHair)) is null)
         {
-            refused = "the look without the hidden slots could not be built";
+            // Choice: one text for both reasons; "without the hidden slots" would be untrue of a hair choice alone.
+            refused = "the look its owner sees could not be built";
             return null;
         }
 
         // 8. LookEdited only so that the engine's save keeps the look; no rule of this mod reads the mark (V21).
         (cold.Appearance, cold.OwnAppearance, cold.LookEdited) = (shown, own, true);
+
+        // 9. The engine takes the pace at which a person moves its limbs from the look once (CharacterAnimation.Rate, 0 until then) and keeps it until a load:
+        // a child that has grown, or was a baby a moment ago, would move at the pace of the body it had.
+        if (cold.Animation is { } moves) moves.Rate = 0;
         refused = null;
         return record;
     }
@@ -79,12 +86,12 @@ internal static class LookWriter
     }
 
     private static CharacterAppearance? Build(PopulationData data, IAppearanceSource looks, CharacterCold cold, FcsRecord record,
-        List<SaveItem> items, int seed, GameRecord? faction, IReadOnlySet<string>? hidden)
+        List<SaveItem> items, int seed, GameRecord? faction, IReadOnlySet<string>? hidden, HeadgearHairMode headgearHair)
     {
         if (SavedKit.LoadoutOf(record, items, data.Db, seed, faction, hidden) is not { } kit) return null;
 
         SavedKit.SetLimbs(kit, cold.Medical, data.Db, hidden);
-        return looks.Create(cold.RecordId, kit, cold.Shaved);
+        return looks.Create(cold.RecordId, kit, cold.Shaved, headgearHair);
     }
 
     /// <summary>

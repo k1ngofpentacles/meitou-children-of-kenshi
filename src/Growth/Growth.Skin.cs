@@ -58,11 +58,19 @@ public sealed partial class Growth
 
     /// <summary>
     /// The founder's roll from the hair and skin of the child's look as it is now, or the fixed values of a child made from a body
-    /// file. A state that is there is never rolled over, whoever set it.
+    /// file. A state that is there is never rolled over, whoever set it, and one that was drawn as a child of the world keeps the state of that drawing
+    /// (V225, point 8): it joined without having been met, was released and is tagged later, or a mark kept it a child until now.
     /// </summary>
-    private void RollSkin(IGrowthWorld engine, Child child, in GrowthBody body)
+    internal void RollSkin(IGrowthWorld engine, Child child, in GrowthBody body)
     {
         if (child.Freckles is not null) return;
+
+        FcsRecord? record = engine.LookRecord(body.Id);
+        if (StrangerMarks.GiveSkin(record?.Floats ?? body.Look, child))
+        {
+            SkinGiven(child, body.Name);
+            return;
+        }
 
         if (engine.HasBodyFile(body.TemplateId))
         {
@@ -70,18 +78,23 @@ public sealed partial class Growth
         }
         else
         {
-            FcsRecord? record = engine.LookRecord(body.Id);
             System.Numerics.Vector3? skin = record is not null && record.Vector3S.TryGetValue("Skin Tone", out var tone) ? tone : null;
             FaceCurves.RollFounder(world.Dice, child.Lasting, record?.Floats ?? body.Look ?? child.Rule, skin, child);
         }
 
+        SkinGiven(child, body.Name);
+    }
+
+    /// <summary>A child has got its skin state, here or at its birth: it waits for none any more, and the first one is told.</summary>
+    internal void SkinGiven(Child child, string name)
+    {
         _skinless.Remove(child.Lasting);
         world.Touch();
         if (_firstSkinTold) return;
 
         // Choice: the text of the line; no design file has one for the roll.
         _firstSkinTold = true;
-        world.Log(string.Create(CultureInfo.InvariantCulture, $"first skin state: {body.Name} level={child.Freckles:0.###} pattern={child.Pattern} shift={child.BeardShift}"));
+        world.Log(string.Create(CultureInfo.InvariantCulture, $"first skin state: {name} level={child.Freckles:0.###} pattern={child.Pattern} shift={child.BeardShift}"));
     }
 
     private void AddSkinsTo(ref StateHasher hasher)

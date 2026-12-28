@@ -18,6 +18,24 @@ internal static class ModelAge
 
     internal static double Quantise(double age) => Math.Floor(age * Steps) / Steps;
 
+    /// <summary>The age of a growing child at the share <paramref name="t"/> of its growth, which it entered at the age <paramref name="from"/> and the
+    /// share <paramref name="t0"/>.</summary>
+    internal static double Grown(double from, double t0, double t) => t0 >= 1 ? Adult : from + (Adult - from) * (t - t0) / (1 - t0);
+
+    /// <summary>The same for a child, with the age and the share it entered its growth at, which are set here once, at the first computation in that
+    /// phase, and never again. The age reached is not raised.</summary>
+    /// <param name="r">The age at which a child that was never held begins to grow.</param>
+    internal static double Growing(ChildModelState m, double r, double t)
+    {
+        if (m.T0 is null)
+        {
+            m.GrowthR = m.HeldSeen ? m.Age : r;
+            m.T0 = m.HeldSeen ? t : 0;
+        }
+
+        return Grown(m.GrowthR ?? r, m.T0.Value, t);
+    }
+
     /// <summary>The held formula with the model's present <c>A0</c>, <c>P0</c> and <c>HoldR</c>, at hold progress <paramref name="p"/>.</summary>
     private static double HeldAge(ChildModelState m, double p)
     {
@@ -60,17 +78,7 @@ internal static class ModelAge
                 break;
 
             case Phase.Growing:
-                if (t is not double grown) break;
-
-                // Set once, at the first computation in this phase, and never again.
-                if (m.T0 is null)
-                {
-                    m.GrowthR = m.HeldSeen ? m.Age : r;
-                    m.T0 = m.HeldSeen ? grown : 0;
-                }
-
-                double from = m.GrowthR ?? r, t0 = m.T0.Value;
-                age = t0 >= 1 ? Adult : from + (Adult - from) * (grown - t0) / (1 - t0);
+                if (t is double grown) age = Growing(m, r, grown);
                 break;
 
             case Phase.Grown:
@@ -118,7 +126,8 @@ internal static class ModelAge
             m.PresetSeen = true;
 
         // A hold begins with the newborn values written: the same holds for a child born or held here.
-        if (child.Phase == Phase.Held && child.Has(ChildFlags.Preset)) m.PresetSeen = true;
+        // An infant has them from its birth, and its Early Childhood begins with them.
+        if (child.Phase == Phase.Infant || (child.Phase == Phase.Held && child.Has(ChildFlags.Preset))) m.PresetSeen = true;
 
         // Choice: the two rules below are written for imported children ("Imported in a hold by command", "Imported Grown with
         // GrownBy set", look.md 2.1). They are applied to every child the model first sees in that state: whether a child came by

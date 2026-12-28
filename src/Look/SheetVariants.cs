@@ -34,16 +34,22 @@ internal static class SheetVariants
     /// </summary>
     internal static bool Make(SkinFile file)
     {
-        string name = Path.GetFileName(file.Target), temp = $"{file.Target}.{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}.tmp";
+        return Finish(file.Target, () => Paint(File.ReadAllBytes(file.Source), file.Line, file.Skin, size => GrownEye(file, size)));
+    }
+
+    /// <summary>Writes a made file whole under a temporary name, checks it and moves it into place; one line either way.</summary>
+    internal static bool Finish(string target, Func<byte[]> make)
+    {
+        string name = Path.GetFileName(target), temp = $"{target}.{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}.tmp";
         try
         {
             var clock = Stopwatch.StartNew();
-            byte[] variant = Paint(File.ReadAllBytes(file.Source), file.Line, file.Skin, size => GrownEye(file, size));
-            Directory.CreateDirectory(Path.GetDirectoryName(file.Target)!);
-            File.WriteAllBytes(temp, variant);
+            byte[] made = make();
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(temp, made);
             if (!Dxt5.IsWholeFile(temp)) throw new InvalidDataException("the file written is not whole");
 
-            File.Move(temp, file.Target, overwrite: true);
+            File.Move(temp, target, overwrite: true);
             FaceSkin.Say(string.Create(CultureInfo.InvariantCulture, $"[cok] skin: made {name} in {clock.ElapsedMilliseconds} ms"));
             return true;
         }
@@ -71,24 +77,44 @@ internal static class SheetVariants
     /// </summary>
     internal static byte[] Paint(byte[] sheet, EyeLine line, SkinSide skin, Func<int, float[][]?> grownEye)
     {
-        (int size, int height, _) = Dxt5.Header(sheet);
-        if (height != size || size < 256 || (size & (size - 1)) != 0) throw new NotSupportedException("a square power-of-two sheet is expected");
-        if (!Dxt5.IsWhole(sheet, sheet.Length)) throw new InvalidDataException("the sheet is not whole");
-
-        List<Dxt5.Level> levels = Dxt5.Levels(sheet);
-        float[][] own = Planes(sheet, levels[0]);
+        int size = SizeOf(sheet);
+        float[][] own = Planes(sheet, Dxt5.Levels(sheet)[0]);
         float[][] painted = Compose(own, size, line.Female, skin);
 
         double share = FaceCurves.DiscShare(line.Female, skin.Brow);
         if (share > 0 && grownEye(size) is { } grown) EyeDisc.Fade(painted, grown, size, line.Female, share);
 
+        // The creases after the stage's own paint (V238, point 5): the brows fade with the rest.
+        Creases.Paint(painted, size, line.Female ? CreaseFace.Girl : CreaseFace.Boy, FaceCurves.CreaseStrength(line.Female, skin.Crease));
+        return Repack(sheet, own, painted);
+    }
+
+    /// <summary>The width of a sheet that can be worked on: square, a power of two, whole. Throws for any other.</summary>
+    internal static int SizeOf(byte[] sheet)
+    {
+        (int size, int height, _) = Dxt5.Header(sheet);
+        if (height != size || size < 256 || (size & (size - 1)) != 0) throw new NotSupportedException("a square power-of-two sheet is expected");
+        if (!Dxt5.IsWhole(sheet, sheet.Length)) throw new InvalidDataException("the sheet is not whole");
+
+        return size;
+    }
+
+    /// <summary>
+    /// The sheet with a changed picture: only the blocks in which something changes are encoded anew, in every level. With a fourth plane the alpha
+    /// of these blocks is written too. <paramref name="own"/>, the sheet's own picture, is used up.
+    /// </summary>
+    /// <param name="keepLevels">Choice: each smaller level is the sheet's own with the change added, and not made from the one above. For Kenshi's Shek sheets
+    /// and the relief maps, whose smaller levels are sharper than such means (2 to 6 grey levels apart): a block made anew would lie as a soft patch
+    /// among the others.</param>
+    internal static byte[] Repack(byte[] sheet, float[][] own, float[][] painted, bool keepLevels = false)
+    {
         // What the paint and the eye change says which blocks are written.
         float[][] change = own;
-        for (int c = 0; c < 3; c++)
+        for (int c = 0; c < change.Length; c++)
             for (int i = 0; i < change[c].Length; i++) change[c][i] = painted[c][i] - own[c][i];
 
         var result = (byte[])sheet.Clone();
-        foreach (Dxt5.Level level in levels)
+        foreach (Dxt5.Level level in Dxt5.Levels(sheet))
         {
             // Choice: a pixel of a smaller level is the mean of the four above it. The design says that the disc is mixed "in every
             // mip level" (V43) and not how a level is made. The levels of the original's sheets are such means (measured on two of
@@ -96,8 +122,8 @@ internal static class SheetVariants
             // was tried: the compression's faults of two eyes then lie over each other and the small eye is full of specks.
             if (level.Index > 0)
             {
-                painted = [.. painted.Select(p => Half(p, level.Width))];
                 change = [.. change.Select(p => Half(p, level.Width))];
+                painted = keepLevels ? Added(sheet, level, change) : [.. painted.Select(p => Half(p, level.Width))];
             }
 
             Write(result, level, painted, change);
@@ -107,7 +133,7 @@ internal static class SheetVariants
     }
 
     /// <summary>The top level with its paint at the stages. The disc of the eye is the sheet's.</summary>
-    private static float[][] Compose(float[][] own, int size, bool female, SkinSide skin)
+    internal static float[][] Compose(float[][] own, int size, bool female, SkinSide skin)
     {
         // Choice: with all its paint the sheet is taken as it is. V114: "Brows, eyeliner and freckles are the authored ones"; 3.2: B 6
         // with G 9 "has all the authored paint". The composing of the layers darkens what is lighter than the skin inside the brows'
@@ -175,10 +201,11 @@ internal static class SheetVariants
         return null;
     }
 
-    /// <summary>A level as three planes of red, green and blue. For a level whose sides are whole blocks.</summary>
-    internal static float[][] Planes(byte[] file, Dxt5.Level level)
+    /// <summary>A level as three planes of red, green and blue, and a fourth of the alpha when it is asked for. For a level whose sides are whole
+    /// blocks.</summary>
+    internal static float[][] Planes(byte[] file, Dxt5.Level level, bool alpha = false)
     {
-        float[][] planes = [new float[level.Width * level.Height], new float[level.Width * level.Height], new float[level.Width * level.Height]];
+        float[][] planes = [.. Enumerable.Range(0, alpha ? 4 : 3).Select(_ => new float[level.Width * level.Height])];
         Span<float> r = stackalloc float[16], g = stackalloc float[16], b = stackalloc float[16], a = stackalloc float[16];
         for (int by = 0; by < level.BlocksHigh; by++)
         {
@@ -191,11 +218,24 @@ internal static class SheetVariants
                     planes[0][at] = r[k];
                     planes[1][at] = g[k];
                     planes[2][at] = b[k];
+                    if (alpha) planes[3][at] = a[k];
                 }
             }
         }
 
         return planes;
+    }
+
+    /// <summary>A level of the sheet with the change added.</summary>
+    private static float[][] Added(byte[] sheet, Dxt5.Level level, float[][] change)
+    {
+        // A level smaller than a block has one whole block all the same; its first pixels are the level's.
+        int across = Math.Max(level.Width, 4);
+        float[][] own = Planes(sheet, level with { Width = across, Height = across }, change.Length == 4);
+        float[][] sum = [.. change.Select(static plane => (float[])plane.Clone())];
+        for (int c = 0; c < sum.Length; c++)
+            for (int i = 0; i < sum[c].Length; i++) sum[c][i] = Math.Clamp(sum[c][i] + own[c][i / level.Width * across + i % level.Width], 0, 255);
+        return sum;
     }
 
     /// <summary>The next smaller level of a square plane: each pixel the mean of the four it covers.</summary>
@@ -215,10 +255,10 @@ internal static class SheetVariants
         return half;
     }
 
-    /// <summary>Writes the colours of the blocks of a level in which something changes. The alpha is not written.</summary>
+    /// <summary>Writes the colours of the blocks of a level in which something changes, and their alpha only from a fourth plane.</summary>
     private static void Write(byte[] file, Dxt5.Level level, float[][] picture, float[][] change)
     {
-        Span<float> r = stackalloc float[16], g = stackalloc float[16], b = stackalloc float[16];
+        Span<float> r = stackalloc float[16], g = stackalloc float[16], b = stackalloc float[16], a = stackalloc float[16];
         Span<int> at = stackalloc int[16];
         for (int by = 0; by < level.BlocksHigh; by++)
         {
@@ -229,7 +269,7 @@ internal static class SheetVariants
                 {
                     // A level smaller than a block still fills one: what lies beyond its edge takes the edge's colour.
                     int p = at[k] = Math.Min(by * 4 + k / 4, level.Height - 1) * level.Width + Math.Min(bx * 4 + k % 4, level.Width - 1);
-                    moved |= Math.Abs(change[0][p]) >= Moved || Math.Abs(change[1][p]) >= Moved || Math.Abs(change[2][p]) >= Moved;
+                    foreach (float[] plane in change) moved |= Math.Abs(plane[p]) >= Moved;
                 }
 
                 if (!moved) continue;
@@ -242,6 +282,10 @@ internal static class SheetVariants
                 }
 
                 Dxt5.EncodeColour(file, level.Block(bx, by) + 8, r, g, b);
+                if (picture.Length == 3) continue;
+
+                for (int k = 0; k < 16; k++) a[k] = picture[3][at[k]];
+                Dxt5.EncodeAlpha(file, level.Block(bx, by), a);
             }
         }
     }

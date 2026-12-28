@@ -44,7 +44,8 @@ public sealed partial class Growth
     /// number) that number is the starting point and the override is not asked. It tags in the same step: targets are kept, missing
     /// ones are rolled. Without an estimate the child stays growing without a birth day, and the sweep tries again.
     /// </summary>
-    public void Begin(Child child, double? t0)
+    /// <param name="meeting">At the first meeting of a child of the world: one found grown does not change its race here (npc.md 4.3 step 7).</param>
+    public void Begin(Child child, double? t0, bool meeting = false)
     {
         (child.Phase, child.GrowthBornDay) = (Phase.Growing, null);
         world.Touch();
@@ -67,7 +68,8 @@ public sealed partial class Growth
         if (t0 >= GrownAt)
         {
             (child.RaceKey, child.Female) = (body.RaceId, body.Female);
-            GrownAtFirstSight(engine, child, body, entry);
+            if (meeting) GrownAtMeeting(child, body, entry);
+            else GrownAtFirstSight(engine, child, body, entry);
             return;
         }
 

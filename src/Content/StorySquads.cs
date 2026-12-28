@@ -14,6 +14,9 @@ public static class StorySquads
     /// <summary>The Mutilator and his Mouths, who hold the squad above.</summary>
     public const string Mutilator = "1536039-ChildrenOfKenshi.mod";
 
+    /// <summary>The records of the two whom the quest is about.</summary>
+    public const string Natsuko = "1535122-ChildrenOfKenshi.mod", Lana = "1536052-ChildrenOfKenshi.mod";
+
     public static IReadOnlyList<string> All { get; } = Array.AsReadOnly([NatsukoAndSlaves, Mutilator]);
 
     /// <param name="templateId"><c>Squad.TemplateId</c>; null for a character without a squad, who is in no story squad.</param>
