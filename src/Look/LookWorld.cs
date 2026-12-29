@@ -24,6 +24,9 @@ internal readonly record struct LookBody(
     /// <summary>The look that is shown; null when the character has none.</summary>
     internal Meitou.Data.Characters.CharacterAppearance? Shown { get; init; }
 
+    /// <summary>The look its owner sees where they hid an equipment slot or chose the hair under a hat; null where they did not.</summary>
+    internal Meitou.Data.Characters.CharacterAppearance? Own { get; init; }
+
     /// <summary>The names of what is painted on the body of the shown look (a shirt) and what hangs on its skeleton: worn things, hair, and what <see cref="InfantClothes"/>
     /// adds. Worked out when it is asked for, because a look is asked of the engine for every child in every step.</summary>
     internal IEnumerable<string> Parts => Shown is null ? [] : Shown.BodyLayers.Select(static layer => layer.Record.Name)

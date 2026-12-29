@@ -8,6 +8,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -25,7 +26,8 @@ namespace MeitouChildrenOfKenshi;
 /// </summary>
 public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRateFilter, ICharacterDeathObserver, ICharacterRemovedObserver, IRecruitObserver,
     ICharacterLoadedObserver, IRelationChangeObserver, ITownSwitchObserver, IOffscreenFightRule, IPausedCommandHandler, ICommandWorld, IPeopleWorld, IGrowthWorld, ILookWorld,
-    IImportWorld, ISnapshotSource, IInventoryAccessFilter, IOrderTaker, IChooserOwner, IGoalDesireFilter, ICarryObserver
+    IImportWorld, ISnapshotSource, IInventoryAccessFilter, IOrderTaker, IChooserOwner, IGoalDesireFilter, ICarryObserver,
+    ITargetScoreFilter, ICombatEngageFilter
 {
     /// <summary>The name of the save entry. Neither it nor the mod's id may ever change: either change orphans every save.</summary>
     public const string Name = "state";
@@ -153,7 +155,15 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
     }
 
     /// <summary>0: the job is passed over, and the next one of the list is tried; a goal is not wanted.</summary>
-    public float Desire(World world, in GoalDesireAsk ask) => Cok.Carry.PassedOver(world, ask) || Cok.Danger.PassedOver(world, ask) ? 0 : ask.Desire;
+    public float Desire(World world, in GoalDesireAsk ask) => Cok.Carry.PassedOver(world, ask) || Cok.Danger.PassedOver(world, ask) || Cok.Enemies.PassedOver(world, ask) ? 0 : ask.Desire;
+
+    // ---- ITargetScoreFilter, ICombatEngageFilter: asked for everybody an attacker weighs up or is about to fight, on any thread ----
+
+    /// <summary>A child of the squad that runs is chosen last (design/childhood.md 4.12 o).</summary>
+    public float Score(World world, in TargetScoreAsk ask) => Cok.Enemies.Score(world, ask);
+
+    /// <summary>One that runs alone is let go.</summary>
+    public bool Allows(World world, in EngageAsk ask) => Cok.Enemies.Allows(world, ask);
 
     // ---- IWorldReady ----
 
@@ -219,6 +229,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
         Cok.Outside.Bind(world, _data);
         Cok.Carry.Bind(world);
         Cok.Danger.Bind(world);
+        Cok.Enemies.Bind(world, _data);
         Cok.Infant.Joining.Bind(world, _data);
         Cok.Keep.Bind(world);
     }
@@ -679,6 +690,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
             cold.Appearance?.Hair ?? cold.Appearance?.HiddenHair)
         {
             Shown = cold.Appearance,
+            Own = cold.OwnAppearance,
         };
     }
 

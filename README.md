@@ -3,14 +3,14 @@
 The code of the mod Children of Kenshi for [Meitou](https://github.com/VlcekM/MeitouClient): couples in your squad can have children, and children grow up,
 day by day, until they are adults at 18. It is a rewrite of Children of Kenshi and Children of Kenshi: Bloodlines by Meloo (Mel182), made with the author's permission.
 
-**This is a beta (1.0.0), for players who want to help test it.** Families, babies and growing up are all in it, but a good part has only been tested without the
+**This is a beta (1.1.0), for players who want to help test it.** Families, babies and growing up are all in it, but a good part has only been tested without the
 game's picture.
 
 ## To play
 
 1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.49.1 or later. The mod does nothing in Kenshi without Meitou.
 2. Make a copy of your save.
-3. Download `MeitouChildrenOfKenshi-1.0.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
+3. Download `MeitouChildrenOfKenshi-1.1.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists. If you have an earlier version there, delete that folder first.
 4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines.
 5. On Meitou 0.49.1 only: in a new game, save once and load that save before you play on. That version otherwise loses the progress of the Natsuko quest.
@@ -19,9 +19,11 @@ game's picture.
 
 - A family from the couple to the grown child: conceiving, the pregnancy, the birth, feeding and carrying the baby, the day it joins.
 - Children in your squad over some days: height, face, hair, clothes that do not fit. Do they take after their parents?
+- Your squad with children when enemies come: do the small ones run, do the older ones stay and fight, and whom do the enemies go after?
 - A mother who leaves your squad and comes back, and children you have met and meet again later.
 - Children you meet in towns, before and after they join you, and after you save and load.
 - The Natsuko quest to its end. After the recruiter accepts he may walk off: go after him with everybody, and he asks for the names. Does he?
+- Old Wreckage, the hidden outpost of that quest: are its houses locked, and is there loot in the chests?
 - Whether the game stutters in towns with many children.
 
 Not tested: multiplayer. Children's faces may look wrong for players who join.

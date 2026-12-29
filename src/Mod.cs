@@ -84,6 +84,7 @@ public sealed class Mod : IMod
         // finds out whether the engine still tells the mod whom it draws.
         Bundle.Register(context);
         InfantClothes.Register(context, host.Log);
+        SkinUnderClothes.Register(context, host.Log);
         context.AddPoseModifier(host.Cradle);
         Func<CharacterId, bool> drawn = id => context.DrawnAt(EffectAnchor.Bone(id, Cradle.Upper)) is not null;
         context.AddFrame(_ => host.Cradle.OnFrame(drawn));
@@ -182,6 +183,7 @@ public sealed class Mod : IMod
         QuestEffects.Register(context);
         HandOverStep.Install(host);
         StoryCages.Install(context.Harmony, host);
+        WreckageDoors.Install(context.Harmony, host);
 
         // The two in a Couple Bed lie side by side. During Initialize only: the engine takes such a bed at no other time.
         CoupleBed.Register(context, host.Log);
@@ -190,6 +192,9 @@ public sealed class Mod : IMod
 
         // The copies of girls' textures, before a girl is met (V233): after the registry, which says whose.
         MadeAhead.Start(host.InstallRoot, host.Registry.Current.Order, context.Data.Find);
+
+        // After the registry's last look into the records: which pieces there are, and what lies under them.
+        SkinUnderClothes.Start(host.InstallRoot, context.Data, Meitou.Content.DataFolder.Folder(Id));
 
         AllCommands.Add(host);
         foreach (CommandSpec spec in host.Commands.Specs) AddToConsole(context, host, spec);

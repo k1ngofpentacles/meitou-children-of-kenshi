@@ -166,6 +166,17 @@ public sealed class InfantHunger(CokWorld world)
         }
     }
 
+    /// <summary>Whether she is a mother who can nurse, as the last beat found it.</summary>
+    internal bool CanNurse(CharacterId id)
+    {
+        foreach (Nurse nurse in _nurses)
+        {
+            if (nurse.Id == id) return true;
+        }
+
+        return false;
+    }
+
     private void Turn(IHungerWorld engine, Child child)
     {
         // One that is not in the world waits. It begins again with a beat that only notes, as one that comes back to the player does.

@@ -25,6 +25,24 @@ internal static class DangerCommands
         table.Add(new CommandSpec("cok-attack", "cok-attack <who|record> <whom|record>",
             "begins a fight of the game's own: a character, or the nearest living one of a record outside your squads, attacks somebody; for a test",
             CommandClass.T, Attack));
+
+        table.Add(new CommandSpec("cok-hunters", "cok-hunters <whom>",
+            "says how many outside your squads know of a character as an enemy and mean to attack on sight, and how near the nearest of those is", CommandClass.R, static call =>
+            {
+                if (call.Count != 1) call.Fail("usage: " + call.Spec?.Usage);
+                CommandTarget whom = Here(call.WhoOfAll(0));
+                call.Line($"hunters {whom.Name.ReplaceLineEndings(" ")}: {call.World.Enemies.Hunters(whom.Id)}");
+            }));
+
+        table.Add(new CommandSpec("cok-weigh", "cok-weigh <who|record> <whom>",
+            "says how a character outside your squads, or the nearest living one of a record, weighs up somebody who runs from enemies: how much later it chooses him, and whether it would fight him at all",
+            CommandClass.R, static call =>
+            {
+                if (call.Count != 2) call.Fail("usage: " + call.Spec?.Usage);
+                CommandTarget whom = Here(call.WhoOfAll(1));
+                CharacterId who = IsRecord(call, 0) ? Nearest(call, 0, whom.Id) : Here(call.WhoOfAll(0)).Id;
+                call.Line($"weigh {call.Arguments[0]} {whom.Name.ReplaceLineEndings(" ")}: {call.World.Enemies.Weigh(who, whom.Id)}");
+            }));
     }
 
     private static void Attack(CommandCall call)

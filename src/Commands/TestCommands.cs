@@ -13,7 +13,7 @@ internal static class TestCommands
 {
     /// <summary>The guarded internals a test can treat as missing (design/tests.md 3.8; _consistency.md 11.1 item 9, which drops
     /// <c>record</c> and <c>lua</c>).</summary>
-    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "hold", "maps", "editor", "editor-rows", "skin", AgeHair.HookName, "christmas", "rejoin", Cradle.HookName, InfantDanger.HookName, InfantDanger.GuardHook, OneArm.HookName, StoryCages.HookName];
+    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "hold", "maps", "editor", "editor-rows", "skin", AgeHair.HookName, "christmas", "rejoin", Cradle.HookName, InfantDanger.HookName, InfantDanger.GuardHook, OneArm.HookName, StoryCages.HookName, WreckageDoors.HookName];
 
     private static readonly string[] TraceAreas = ["growth", "dice", "import", "npc"];
 
@@ -176,6 +176,7 @@ internal static class TestCommands
                 if (name is InfantDanger.HookName or InfantDanger.GuardHook) InfantDanger.TurnOff(call.Host, name, "treated as missing by a test");
                 if (name == OneArm.HookName) OneArm.TreatAsMissing();
                 if (name == StoryCages.HookName) StoryCages.TreatAsMissing(call.Host);
+                if (name == WreckageDoors.HookName) WreckageDoors.TreatAsMissing(call.Host);
                 call.Line($"hook {name}: treated as missing");
             })
         {

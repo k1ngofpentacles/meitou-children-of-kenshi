@@ -129,6 +129,11 @@ public static class QuestLog
     /// <summary>Takes the host, as <see cref="NoRejoin"/> does.</summary>
     public static void NoCages(CokHost host, string why) => host.Log($"story cages: {why}; Lana may stand beside the cages");
 
+    public static void DoorsLocked(CokWorld world, string house, int locked, int doors) => world.Log($"wreckage doors {house}: {locked} of {doors} locked");
+
+    /// <summary>Takes the host, as <see cref="NoRejoin"/> does.</summary>
+    public static void NoDoors(CokHost host, string why) => host.Log($"wreckage doors: {why}; the houses of Old Wreckage may stand open");
+
     /// <summary>Takes the host, because it is written at the start of the game, before there is a world.</summary>
     public static void NoRejoin(CokHost host) => host.Log("hand-over: no Rejoin, saved squads get a squad beside them");
 }

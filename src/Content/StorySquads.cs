@@ -14,6 +14,10 @@ public static class StorySquads
     /// <summary>The Mutilator and his Mouths, who hold the squad above.</summary>
     public const string Mutilator = "1536039-ChildrenOfKenshi.mod";
 
+    /// <summary>The ordinary squads of the Hollow Feast, three of them before the search and two beside the Mutilator's after it. Not of the story: their slaves are
+    /// people like any other.</summary>
+    public const string Mouths = "5007998-ChildrenOfKenshi.mod";
+
     /// <summary>The records of the two whom the quest is about.</summary>
     public const string Natsuko = "1535122-ChildrenOfKenshi.mod", Lana = "1536052-ChildrenOfKenshi.mod";
 

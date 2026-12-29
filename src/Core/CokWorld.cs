@@ -208,6 +208,7 @@ public sealed class CokWorld
         Infant = new Infant(this);
         Carry = new InfantCarry(this);
         Danger = new InfantDanger(this);
+        Enemies = new EnemyChoice(this);
         Leaving = new Leaving(this);
         Inheritance = new Inheritance(this);
         StartFamilies = new StartFamilies(this);
@@ -318,6 +319,9 @@ public sealed class CokWorld
 
     /// <summary>The flight of whoever carries an infant or is late in a pregnancy (design/childhood.md 4.12 m).</summary>
     public InfantDanger Danger { get; }
+
+    /// <summary>Whom enemies go after when children and those with an infant run (design/childhood.md 4.12 o).</summary>
+    public EnemyChoice Enemies { get; }
 
     /// <summary>Whether an infant goes along with a parent who leaves the player (design/childhood.md 4.12 e10).</summary>
     public Leaving Leaving { get; }
@@ -840,6 +844,7 @@ public sealed class CokWorld
         Infant.Ready();
         Carry.Ready();
         Danger.Ready();
+        Enemies.Ready();
         HungryLine.Ready();
 
         // 6: the import, after growth has begun anew, because it tells growth of each child it makes. 7: its completion, but for what
@@ -1161,6 +1166,7 @@ public sealed class CokWorld
                 world.Infant.Step();
                 world.Carry.Step();
                 world.Danger.Step();
+                world.Enemies.Step();
                 world.Conception.Step();
                 world.Outside.Step();
                 world.Hold.Step();

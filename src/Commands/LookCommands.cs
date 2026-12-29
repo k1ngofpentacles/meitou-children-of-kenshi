@@ -146,9 +146,13 @@ internal static class LookCommands
 
         // Choice: one more that design/look.md 6.1 does not list. handover-height asks for "hair, beard, hair colour and skin as
         // before; no layer" of an adult, whom cok-look does not show: it reads a tracked child.
-        table.Add(new CommandSpec("cok-look-record", "cok-look-record <who> [layers]",
-            "shows the hair, beard, hair colours and skin tone in the look record of any character; with the word layers, the mod's body shapes the engine holds for it",
+        table.Add(new CommandSpec("cok-look-record", "cok-look-record <who> [layers|hidden]",
+            "shows the hair, beard, hair colours and skin tone in the look record of any character; with the word layers, the mod's body shapes the engine holds for it; with the word hidden, the parts of its body that are not drawn",
             CommandClass.R, Record));
+
+        table.Add(new CommandSpec("cok-look-worn", "cok-look-worn <who> [again]",
+            "shows for each worn piece which parts of the body are not drawn under it, and whether the answer came with the mod, from the disk or was measured; with the word again it is measured now",
+            CommandClass.R, Worn));
 
         table.Add(new CommandSpec("cok-look-write", "cok-look-write <who> <slider or bone factor>=<value>[;<name>=<value>...]",
             "writes a character's look with these slider values and bone factors (percent, 100 is none), for a test",
@@ -438,14 +442,26 @@ internal static class LookCommands
         if (call.WordOr(1) == "mark") call.Host.ShapesMark = BoneFactors.Applied;
     }
 
+    private static void Worn(CommandCall call)
+    {
+        (_, _, LookBody body) = Target(call);
+        if (call.Count > 1 && call.Word(1) != "again") call.Fail("usage: " + call.Spec?.Usage);
+        if (body.Shown is not { } shown) throw new CommandError($"'{body.Name}' is not drawn");
+
+        foreach (string line in SkinUnderClothes.Explain(shown.Race, shown.Female, shown.Parts.Select(static p => p.Record).Where(static r => r.Type == Meitou.Data.Fcs.FcsRecordType.Armour).Distinct(), call.Count > 1))
+            call.Line($"look-worn '{body.Name}' {line}");
+    }
+
     private static void Record(CommandCall call)
     {
         (_, ILookWorld engine, LookBody body) = Target(call);
         if (call.Count > 1)
         {
-            if (call.Word(1) != "layers") call.Fail("usage: " + call.Spec?.Usage);
+            if (call.Word(1) is not ("layers" or "hidden")) call.Fail("usage: " + call.Spec?.Usage);
 
-            call.Line($"look-record '{body.Name}' layers={LayerText(engine.LayersOf(body.Id))}");
+            call.Line(call.Word(1) == "layers"
+                ? $"look-record '{body.Name}' layers={LayerText(engine.LayersOf(body.Id))}"
+                : $"look-record '{body.Name}' hidden={Undrawn(body.Shown)} own={Undrawn(body.Own)} body={Path.GetFileName(body.Shown?.BodyMesh) ?? "-"}");
             return;
         }
 
@@ -462,6 +478,8 @@ internal static class LookCommands
         if (body.Side?.Hair is { } asked) bundle += $" age-hair={asked} drawn-hair={body.Hair?.StringId ?? "-"}";
         call.Line($"look-record '{body.Name}' hair={Id("hair style")} beard={Id("beard")} colour={Number("Hair Colour")}/{Number("Hair Saturation")}/{Number("Hair Brightness")} skin={skin}{bundle}");
     }
+
+    private static string Undrawn(CharacterAppearance? look) => look?.HiddenRegions.ToString().Replace(", ", "+") ?? "-";
 
     private static void Skin(CommandCall call)
     {
