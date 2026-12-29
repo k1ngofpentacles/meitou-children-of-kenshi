@@ -56,7 +56,13 @@ def filed(a):
         if t == 'p': p.append([float(x) for x in v.split()])
         else: n, x = v.rsplit('=', 1); (r if t == 'row' else k)[n] = float(x)
     return r, k, np.array(p)
-def bench_fig(a): return figure(s, int(a))
+TODDLER = Path(av[1]).resolve().parents[1] / '_lane-looks/toddler-data'
+def bench_fig(a):
+    """The growth lane's figure with the face of the looks lane's bench on it (1.2.1, answers 561 to 565, birth 571; gen_face_cs.py). An age that bench did not draw keeps the face without it."""
+    b = figure(s, int(a)); n, o = TODDLER / ('new-%s%d-%s.npz' % (S, a, 'c2' if a else 'n0')), TODDLER / ('ours-%s%d.npz' % (S, a))
+    if not n.exists() or a >= 18: return b
+    import copy
+    b = copy.copy(b); d = np.load(n)['P'] - np.load(o)['P']; b.V = b.V + d / np.load(TODDLER / ('bind-%s.npz' % S), allow_pickle=True)['S%d' % a]; b.P = b.P + d / MM; b.__dict__.pop('_rd', None); return b
 def built_fig(a):
     import copy
     r, _, V = filed(a); b = copy.copy(bench_fig(a)); b.__dict__.pop('_rd', None); assert V.shape == b.V.shape; b.r = r; b.V = V; b.size, b.off = shape(b.mesh, r, {}); b.P, b.J = pose(b.mesh, V, b.W, b.size, b.off, None)

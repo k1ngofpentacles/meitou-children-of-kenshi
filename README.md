@@ -3,13 +3,13 @@
 The code of the mod Children of Kenshi for [Meitou](https://github.com/VlcekM/MeitouClient): couples in your squad can have children, and children grow up,
 day by day, until they are adults at 18. If you switch it on, they grow old as well. It is a rewrite of Children of Kenshi and Children of Kenshi: Bloodlines by Meloo (Mel182), made with the author's permission.
 
-**This is a beta (1.2.0), for players who want to help test it.** Families, babies, growing up and, if you switch it on, growing old are all in it.
+**This is a beta (1.2.1), for players who want to help test it.** Families, babies, growing up and, if you switch it on, growing old are all in it.
 
 ## To play
 
 1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.49.1 or later. Do not switch the mod on in Kenshi without Meitou: it does not work there.
 2. Make a copy of your save.
-3. Download `MeitouChildrenOfKenshi-1.2.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
+3. Download `MeitouChildrenOfKenshi-1.2.1-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists. If you have an earlier version there, delete that folder first.
 4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines. Switch Meitou Bloodlines Patch off too, if you have it.
    Not together with Repopulate The Wasteland: whichever of the two is lower in the mod list does not start. Switch one of them off.
@@ -57,6 +57,8 @@ Comments in the code cite design notes (`design/...`, `spec/...`, "answer 100") 
 - **OMOCHI**: [Patchwork Armour](https://steamcommunity.com/sharedfiles/filedetails/?id=1331619007)
 - **FЁdor**: [Fixed female mesh](https://steamcommunity.com/sharedfiles/filedetails/?id=3170886213), whose corrected joints the human girls' mesh has
 - [Happy Families (Natural Childbirth)](https://steamcommunity.com/sharedfiles/filedetails/?id=3800064617): an inspiration, named by the originals' page for how their children grow
+- The faces of the small children are made after the average faces of two studies: [Bruggink and others 2022](https://doi.org/10.7717/peerj.13281) (CC BY 4.0) and
+  [Matthews and others 2021](https://doi.org/10.1038/s41598-021-91465-z) ([data](https://github.com/harrymatthews50/3DGrowthCurves), GPL-3.0). No scan is in the mod; `THIRD_PARTY_NOTICES.md` says what was made from them
 
 ## Licence
 

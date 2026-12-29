@@ -58,7 +58,7 @@ internal static class ChestBake
     internal static Action<string>? Log { get; set; }
 
     private static volatile bool _available;
-    private static int _firstLogged, _faultLogged, _missingLogged, _sourceLogged;
+    private static int _firstLogged, _faultLogged, _missingLogged, _sourceLogged, _faceLogged;
 
     #region The engine's members
 
@@ -201,7 +201,7 @@ internal static class ChestBake
     internal static void AssumeAvailable(bool available)
     {
         _available = available;
-        _firstLogged = _faultLogged = _missingLogged = _sourceLogged = 0;
+        _firstLogged = _faultLogged = _missingLogged = _sourceLogged = _faceLogged = 0;
     }
 
     /// <summary>The hooks run on the engine's threads, outside the core's catch: the first fault is logged, and the engine goes on.</summary>
@@ -558,7 +558,7 @@ internal static class ChestBake
     }
 
     /// <summary>
-    /// A child's part in the bench's order (<c>runs/_sitting-carry/model/keyed.py</c>): the head's bulges, a girl's trunk move, the shape by age, and then every other
+    /// A child's part in the bench's order (<c>runs/_sitting-carry/model/keyed.py</c>): the head's bulges, a girl's trunk move, the shape by age, the faces of the youngest (<see cref="FaceMove"/>), and then every other
     /// push. Choice: a bulge on the head that is not the mod's own (the engine's, another mod's) comes with the other pushes.
     /// </summary>
     internal static void Shape(OgreMesh mesh, GrowthShape.Family family, float age, MeshBulge[] marked, MeshBulge[] plain, Face? face, bool body)
@@ -568,9 +568,12 @@ internal static class ChestBake
         HeadRule.Head? head = face is null ? null : HeadRule.HeadOf(face.Body, family);
         HeadRule.Setup? rule = head is null ? null : new HeadRule.Setup(family.Head, age, HeadRule.MarksOf(head, face!.Weights, face.CutHorns, onHead), HeadRule.EyesOf(head, face.Weights, face.CutHorns, onHead));
 
+        Vector3[]? rest = body || head?.Face is null || FaceMove.Share(age) <= 0 ? null : FaceMove.PlacesOf(mesh);
         foreach (MeshBulge bulge in onHead) OgreMeshBulge.Apply(mesh, bulge);
         TrunkMove.Apply(mesh, trunk);
         GrowthShape.Apply(mesh, new GrowthShape.Setup(family, age, rule, trunk.Length > 0 ? TrunkMove.For(trunk) : null), bones, body ? head : null);
+        if (head?.Face is { } skin && FaceMove.Apply(mesh, skin, age, bones, rest) is var moved and > 0 && Interlocked.Exchange(ref _faceLogged, 1) == 0)
+            Say($"[cok] first young face: {family.Name}, {age:0.##} years, {moved} points of {(body ? "the body" : "what is worn")}");
         foreach (MeshBulge bulge in plain)
             if (Array.IndexOf(onHead, bulge) < 0) OgreMeshBulge.Apply(mesh, bulge);
     }

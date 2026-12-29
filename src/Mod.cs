@@ -16,7 +16,7 @@ public sealed class Mod : IMod
     public const int Stage = 2;
 
     /// <summary>The Meitou version the mod was tested with. It runs on a newer one too, and says so (answer 105).</summary>
-    public const string TestedEngine = "0.56.0";
+    public const string TestedEngine = "0.57.0";
 
     /// <summary>The running Meitou version when it is newer than <see cref="TestedEngine"/>, for the notice of design/interface.md 3.8;
     /// null when there is nothing to say. Of the run of the game, not of a world.</summary>

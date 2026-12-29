@@ -44,6 +44,9 @@ internal static class HeadRule
 
         /// <summary>A Shek's horns among the pieces; null on a human mesh.</summary>
         internal HornRule.Found? Horns;
+
+        /// <summary>The places of the youngest children's faces (<see cref="FaceMove"/>); null where the mesh lacks one of them.</summary>
+        internal FaceMove.Found? Face;
     }
 
     /// <summary>The pieces of a mesh that hang together with nothing (eyeballs, teeth), by the number of a point among all its points; -1 on the body's own skin.</summary>
@@ -106,7 +109,7 @@ internal static class HeadRule
         // The mesh is moved after the engine's weld, which takes points out and numbers the rest anew (2 of the girl's 3262): the pieces go by the welded one.
         if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
         Pieces loose = PiecesOf(mesh, out List<Vector3> welded);
-        return new Head { Rest = rest, Poses = poses, Loose = loose, Eyes = eyes, Horns = family.Horns is { } horns ? HornRule.Find(welded, loose, horns) : null };
+        return new Head { Rest = rest, Poses = poses, Loose = loose, Eyes = eyes, Horns = family.Horns is { } horns ? HornRule.Find(welded, loose, horns) : null, Face = FaceMove.Find(welded, loose, FaceMoveData.Tables[Array.IndexOf(GrowthShapeData.Families, family)]) };
     }
 
     /// <summary>The eyeballs among the loose pieces: a shallow cap over the chin and beside the middle; teeth, horns and spikes are not.</summary>
