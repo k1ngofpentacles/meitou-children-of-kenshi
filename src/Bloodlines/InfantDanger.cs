@@ -70,6 +70,9 @@ public sealed class InfantDanger(CokWorld world)
         /// <summary>Whom this class last had it follow, until the game's memory of that is taken back.</summary>
         public CharacterId Follows;
 
+        /// <summary>A child of 4.12 n that has run since the last order it had: it goes back when the danger is over (4.12 p).</summary>
+        public bool Ran;
+
         /// <summary>The tick of her last leg, and which it is of this danger; the count is for <c>cok-danger</c> alone.</summary>
         public long Leg;
         public int Legs;
@@ -129,7 +132,7 @@ public sealed class InfantDanger(CokWorld world)
         if (world.Host.GuardOff is null) Tried(world.Host, GuardHook, () => chooser.Goal(Guarding, new GuardGoal(this)));
     }
 
-    private static bool Tried(CokHost host, string hook, Action act)
+    internal static bool Tried(CokHost host, string hook, Action act)
     {
         try
         {
@@ -153,6 +156,7 @@ public sealed class InfantDanger(CokWorld world)
     private static void Set(CokHost host, string hook, string? off)
     {
         if (hook == GuardHook) host.GuardOff = off;
+        else if (hook == WayBack.HookName) host.ReturnOff = off;
         else host.FlightOff = off;
     }
 
@@ -309,11 +313,15 @@ public sealed class InfantDanger(CokWorld world)
         bool passes = !InfantCarry.UnderOrder(engine, slot, her);
         if (passes && !runner.Passes) DecisionSystem.Request(engine, slot);
         runner.Passes = passes;
+        bool ran = young && runner.Ran && (passes || InfantCarry.OnlyBodyActs(her));
 
         // 5: not behind a town's locked gate, and not while she crouches or lies.
         runner.Runs = passes && world.Host.FlightOff is null && !Facts.CrouchingOrLying(her) && !SelfPreservation.Walled(engine, slot);
         runner.With = runner.Runs && lead is not null ? lead.Id : CharacterId.None;
         if (ModGoals.Holds(engine, slot, Flight)) Run(engine, slot, her, runner);
+        ran |= young && runner.Runs && ModGoals.Holds(engine, slot, Flight);
+        if (ran != runner.Ran) world.Back.Keep(her, ran);
+        runner.Ran = ran;
 
         // Last, because the game's memory of a follow is taken back only once the follow itself does not run any more.
         if (runner.Follows.IsNone || runner.Follows == runner.With || her.Running is { Task: CharacterTask.Follow }) return;
@@ -338,6 +346,7 @@ public sealed class InfantDanger(CokWorld world)
     {
         _threatened.Remove(runner);
         if (engine.Characters.TryResolveNext(runner.Id, out int slot)) LetGo(engine, slot, Flight, runner.Follows);
+        if (runner.Ran) world.Back.Begin(engine, runner.Id);
     }
 
     private static bool RunWith(World engine, int slot, Runner runner)
@@ -601,6 +610,11 @@ public sealed class InfantDanger(CokWorld world)
         }
     }
 
+    /// <summary>Whether this is a child of the squad's that runs when enemies come (4.12 n, point 1), or an infant.</summary>
+    internal bool RunsWhenYoung(CharacterCold cold) =>
+        !cold.LastingId.IsNone && world.Children.GetValueOrDefault(Ids.Of(cold.LastingId)) is { } child
+        && (child.Phase == Phase.Infant || (child.Model.Age < AlwaysStays && !StaysToFight(child.Model.Age, FightingSkill(cold))));
+
     private Runner? Find(CharacterId id)
     {
         foreach (Runner runner in _threatened)
@@ -642,14 +656,14 @@ public sealed class InfantDanger(CokWorld world)
         static string YesNo(bool value) => value ? "yes" : "no";
         return string.Create(CultureInfo.InvariantCulture, $"runner={YesNo(IsRunner(id))} enemies={enemies} away={(enemies > 0 ? Vector3.Distance(at, middle) : 0):0.#} quarry={world.Enemies.Tell(id)} threatened={YesNo(runner is not null)} "
             + $"order={YesNo(InfantCarry.HasOrder(engine, slot, her))} passes={YesNo(runner?.Passes == true || guard is not null)} wants={YesNo(runner?.Runs == true)} flees={YesNo(ModGoals.Holds(engine, slot, Flight))} legs={runner?.Legs ?? 0} "
-            + $"{Young(engine, her, runner)}task={her.Running?.Row.ToString() ?? "-"} attacked-by={(InfantCarry.AttackerOf(engine, slot) is >= 0 and var by ? engine.Characters.Cold(by)!.Name : "-")} fights={YesNo(her.InCombat)} "
+            + $"{Young(engine, id, her, runner)}task={her.Running?.Row.ToString() ?? "-"} attacked-by={(InfantCarry.AttackerOf(engine, slot) is >= 0 and var by ? engine.Characters.Cold(by)!.Name : "-")} fights={YesNo(her.InCombat)} "
             + $"guards={(guard is not null && engine.Characters.TryResolveNext(guard.Charge, out int of) ? engine.Characters.Cold(of)!.Name : "-")} stays={YesNo(guard?.Stays == true)} follows={YesNo(ModGoals.Holds(engine, slot, Guarding))} "
             + $"near={(guard is not null ? Vector3.Distance(at, engine.Characters.Next[guard.Charge.Slot].Position) : 0):0.#} speed={new Vector2(speed.X, speed.Z).Length():0.#}");
     }
 
     /// <summary>Of <c>cok-danger</c>, for a child of the squad that walks: its age and fighting skill, the skill it needs to stay, with whom it runs, and whom the
-    /// game has it follow.</summary>
-    private string Young(World engine, CharacterCold cold, Runner? runner)
+    /// game has it follow; and its way back to safety.</summary>
+    private string Young(World engine, CharacterId id, CharacterCold cold, Runner? runner)
     {
         if (cold.LastingId.IsNone || world.Children.GetValueOrDefault(Ids.Of(cold.LastingId)) is not { Phase: not Phase.Infant } child) return "";
 
@@ -657,7 +671,7 @@ public sealed class InfantDanger(CokWorld world)
         string needs = age < AlwaysRuns ? "-" : SkillNeeded(age).ToString("0.##", CultureInfo.InvariantCulture);
         string with = runner is { With.IsNone: false } && engine.Characters.TryResolveNext(runner.With, out int lead) ? engine.Characters.Cold(lead)!.Name : "-";
         string follow = !cold.FollowOrder.IsNone && engine.Characters.TryResolveNext(cold.FollowOrder, out int whom) ? engine.Characters.Cold(whom)!.Name : "-";
-        return string.Create(CultureInfo.InvariantCulture, $"age={age:0.##} skill={FightingSkill(cold):0.##} needs={needs} with={with} follow={follow} ");
+        return string.Create(CultureInfo.InvariantCulture, $"{world.Back.Tell(engine, id)} age={age:0.##} skill={FightingSkill(cold):0.##} needs={needs} with={with} follow={follow} ");
     }
 
     /// <summary>One line in each world, the first time a rule acts. Choice: the words after the colon; the design names <c>first flight</c> and <c>first guard</c> alone.</summary>
@@ -681,6 +695,7 @@ public sealed class InfantDanger(CokWorld world)
             hasher.Add(runner.With);
             hasher.Add(runner.Follows);
             hasher.Add(runner.Leg);
+            hasher.Add(runner.Ran);
         }
 
         hasher.Add(world.Host.GuardOff is null);

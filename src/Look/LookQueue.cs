@@ -211,7 +211,7 @@ internal sealed partial class LookQueue
                 if (!worlds && (hour || met || (!child.Model.HasDrawn && _entries.ContainsKey(lasting)))) AgeTest(child, body);
                 // A changed face strength changes every child's face (point 3): each look knows the strength it was computed
                 // with, so a child that was away or had just joined when the setting changed is not missed.
-                if (!worlds && child.Model.Drawn is not null && child.Model.DrawnStrength != _world.Settings.FaceStrength) Request(lasting, LookReason.Changed);
+                if (!worlds && child.Model.Drawn is not null && (child.Model.DrawnStrength != _world.Settings.FaceStrength || child.Model.DrawnBySize != _world.Settings.BodyBySize)) Request(lasting, LookReason.Changed);
                 // An infant falls asleep or wakes between two ages: laid down, taken up, at 20:00 and at 06:00 (V247 D 4).
                 if (!worlds && child.Phase == Phase.Infant && child.Model.Drawn is { } shown && shown.Side.EyesClosed != _world.Infant.EyesClosed(child)) Request(lasting, LookReason.Changed);
 
@@ -237,6 +237,7 @@ internal sealed partial class LookQueue
         }
 
         Grown(engine, woken);
+        OldPeople(engine, hour, woken, growth.Tick);
         Pregnant(engine, hour, woken);
         int applied = Applied;
         Take(engine, growth.Tick);
@@ -346,6 +347,8 @@ internal sealed partial class LookQueue
         double q = infant ? _world.Infant.DrawnAge(child) : child.Model.BabyAge ?? Math.Max(child.Model.DrawnAge, ModelAge.Quantise(age ?? 0));
         DrawnLook? look = ChildLook.Compute(child, q, entry, _world.Settings.FaceStrength, BreastMinimum(child, engine), LookLayers.For(child, q, ChildLook.BoneNamed(entry), _world.Settings.FaceStrength), sampled,
             FaceSkin.GrownOf(_world, child), _world.Clock.Day);
+        // Without the rule a child's muscle is the engine's, as nothing else of its strength goes by its age then (answer 499).
+        if (look is not null && !_world.Settings.BodyBySize) look = look with { Side = look.Side with { MuscleAge = null } };
         // The mark of an infant is one of its look's numbers: the step goes with the age, and one that was lost is put back like any other number.
         if (look is not null && infant && _world.Infant.StepNow(child) == 1) look = look with { Floats = ChildLook.Wrapped(look.Floats, child.Female, ChildLook.BoneNamed(entry), q) };
         if (look is not null && infant) look = look with { Floats = new Dictionary<string, float>(look.Floats, StringComparer.Ordinal) { [Bundle.Key] = _world.Infant.StepNow(child) }, Side = look.Side with { EyesClosed = _world.Infant.EyesClosed(child) } };
@@ -407,7 +410,7 @@ internal sealed partial class LookQueue
 
         LookSides.Put(record, look.Side);
         if (body.OwnRecord is { } own && !ReferenceEquals(own, record)) LookSides.Put(own, look.Side);
-        (m.Record, m.Drawn, m.DrawnStrength) = (record, look, _world.Settings.FaceStrength);
+        (m.Record, m.Drawn, m.DrawnStrength, m.DrawnBySize) = (record, look, _world.Settings.FaceStrength, _world.Settings.BodyBySize);
         engine.SetLayers(body.Id, look.Layers);
 
         // Painted maps, the head's sheet and the hair by age are chosen when a look is built, and the engine built this one before the entry was on
@@ -442,6 +445,7 @@ internal sealed partial class LookQueue
         if (Engine is not { } engine) return;
 
         ReadyGrown(engine);
+        ReadyOld(engine);
         foreach (long lasting in _world.Children.Keys.Order().ToList())
         {
             Child child = _world.Children[lasting];
@@ -524,7 +528,7 @@ internal sealed partial class LookQueue
         {
             // The look stands for the present face strength too (one drawn at 18 has no face weight left): without this the
             // step would ask for it again at every tick, because it knows a changed strength by this number.
-            child.Model.DrawnStrength = _world.Settings.FaceStrength;
+            (child.Model.DrawnStrength, child.Model.DrawnBySize) = (_world.Settings.FaceStrength, _world.Settings.BodyBySize);
             Equal++;
             WasSame = true;
             Reach(child, entry.Age);
@@ -578,7 +582,7 @@ internal sealed partial class LookQueue
         if (child.Phase == Phase.Infant && body.Record?.Floats.TryGetValue(Bundle.Key, out float step) == true && step != look.Floats[Bundle.Key]) _world.Infant.TellStep(child, step, look.Floats[Bundle.Key]);
         if (perf.On) perf.Look(perf.Stamp() - started, perf.Allocated() - allocated);
         ChildModelState m = child.Model;
-        (m.Drawn, m.Record, m.HasDrawn, m.HasLeft, m.NeedsBuild, m.DrawnStrength) = (look, written, true, false, false, _world.Settings.FaceStrength);
+        (m.Drawn, m.Record, m.HasDrawn, m.HasLeft, m.NeedsBuild, m.DrawnStrength, m.DrawnBySize) = (look, written, true, false, false, _world.Settings.FaceStrength, _world.Settings.BodyBySize);
         m.Draws++;
         Applied++;
         By[reason] = By.GetValueOrDefault(reason) + 1;

@@ -108,6 +108,59 @@ public sealed class KeptLook(long lasting) : ISkinState
     public byte[] Tail { get; set; } = [];
 }
 
+/// <summary>
+/// A grown person of the player's that has aged, or one that left the player and goes on aging (design/aging.md 8). Who died of age is never removed: the family tree tells what it
+/// died of. All fields are saved.
+/// </summary>
+public sealed class Aged(long lasting)
+{
+    /// <summary>The id it is saved under. Set anew only by the replacement of ids after a world import (design/state.md 4.3, step 5).</summary>
+    public long Lasting { get; internal set; } = lasting;
+
+    /// <summary>Its age; for who died of it the age at death.</summary>
+    public double Years { get; set; }
+
+    /// <summary>The age of its body: that of the person, less what training has held back.</summary>
+    public double Body { get; set; }
+
+    /// <summary>The age of its heart and vessels, by which the blood thins: as the body's, but how strong it is counts too.</summary>
+    public double Heart { get; set; }
+
+    /// <summary>How far its blood has thinned: 0 up to the end of middle age, 1 on the day it dies.</summary>
+    public double Thinned { get; set; }
+
+    /// <summary>Whether what age takes is taken off its stats now.</summary>
+    public bool InForce { get; set; }
+
+    /// <summary>By stat name: while it is in force the best the stat ever was, else what was given back when aging was switched off.</summary>
+    public Dictionary<string, float> Full { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>By stat name: the age it was at that best, from which on age takes something of it.</summary>
+    public Dictionary<string, float> BestAge { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>By stat name: where it stood lowest since all that can be won back was last won back. The price of the next level counts from there.</summary>
+    public Dictionary<string, float> Low { get; } = new(StringComparer.Ordinal);
+
+    public NaturalCause Cause { get; set; }
+
+    /// <summary>It is not with the player and not in the world: its levels are those of <see cref="Now"/>, and the game's own stand where they were when it was last there. Of who died of
+    /// age meanwhile: its body does not know of it yet.</summary>
+    public bool Away { get; set; }
+
+    /// <summary>By stat name: the levels of who left the player, as of its last step. Empty for who is with the player, and for who was never seen grown.</summary>
+    public Dictionary<string, float> Now { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>How fast its blood thins by the limbs it was last seen with (<see cref="AgingMath.Pace"/>), and whether a leg was gone. Only of who left the player.</summary>
+    public double Pace { get; set; } = 1;
+
+    public bool LegLost { get; set; }
+
+    /// <summary>The string id of the race it was last seen with, which says how long its years are. Only of who left the player; empty for who is with it.</summary>
+    public string Race { get; set; } = "";
+
+    public byte[] Tail { get; set; } = [];
+}
+
 /// <summary>What the start-family rule has done for a character (design/state.md 2.1; design/childhood.md 2.3).</summary>
 public sealed class FamilyMarks
 {

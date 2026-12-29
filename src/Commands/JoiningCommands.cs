@@ -14,6 +14,10 @@ internal static class JoiningCommands
             "makes a carried infant that many days older; when its days are over it joins your squad in the next tick, for a test",
             CommandClass.T, Age));
 
+        table.Add(new CommandSpec("cok-is-child", "cok-is-child <who>",
+            "says whether the mod counts a character as a child and the age in years it is shown at: what another mod is told when it asks",
+            CommandClass.R, Child));
+
         table.Add(new CommandSpec("cok-join", "cok-join <who> [screen]",
             "ends the carried days of an infant now: it stands in its mother's squad, looking 3, and its Early Childhood begins; with 'screen' the free screen "
             + "for its hair and its name opens afterwards, as it does in play; for a test",
@@ -27,6 +31,19 @@ internal static class JoiningCommands
             },
         });
     }
+
+    /// <summary><c>cok-is-child</c>: what <see cref="ChildrenApi"/> answers another mod for a character, from the same rule.</summary>
+    private static void Child(CommandCall call)
+    {
+        CommandTarget who = call.Who(0);
+        string? race = call.World.Growth.Engine?.Body(who.Id)?.RaceId;
+        (bool child, double? age) = call.World.ChildAnswer(who.Lasting, race);
+        string asked = call.Engine?.AskAsAnotherMod(who.Id) is { } told ? Told(told.Child, told.AgeYears) : "-";
+        call.Line($"is-child '{who.Name}' = {Told(child, age)} api: {asked}");
+    }
+
+    private static string Told(bool child, double? age) =>
+        $"{(child ? "yes" : "no")} age={(age is double a ? a.ToString("F3", CultureInfo.InvariantCulture) : "-")}";
 
     private static void Age(CommandCall call)
     {

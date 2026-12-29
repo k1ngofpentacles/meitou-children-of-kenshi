@@ -27,10 +27,14 @@ internal static class ChildEditorTexts
     internal const string HeadingHair = "Its hair is on the HAIR tab.";
 
     /// <summary>
-    /// The one line of a surgeon's for a child (answer 135: "with some appropriate dialogue for the scenario"). The price is in it, as
+    /// The line of a surgeon's for a child with hair styles (answer 135: "with some appropriate dialogue for the scenario"). The price is in it, as
     /// it is in the line it stands for. The words are the player's pick (2026-12-25, about 19:57).
     /// </summary>
     internal const string Surgeon = "What'll it be, kid? A haircut? 200 cats.";
+
+    /// <summary>His line for a child without hair styles (Shek and Cannibal children), who can only have a new name for the fee: he sells it
+    /// as false papers (answer 487). The words are the player's pick (answer 489, 2026-12-28).</summary>
+    internal const string SurgeonPapers = "New name, kid? Fresh papers, good as real. 200 cats.";
 }
 
 /// <summary>
@@ -580,7 +584,7 @@ public sealed class ChildEditor(CokHost host)
         if (!shown.Text.Contains(SurgeonPrice, StringComparison.Ordinal) || !Growing(listener.Race, creation: false)) return null;
 
         if (Interlocked.Exchange(ref _greeted, 1) == 0) host.Log("first surgeon's line for a child");
-        return host.Tr(ChildEditorTexts.Surgeon, []);
+        return host.Tr(HasStyles(listener.Race) ? ChildEditorTexts.Surgeon : ChildEditorTexts.SurgeonPapers, []);
     }
 
     /// <summary>

@@ -54,7 +54,7 @@ internal sealed partial class LookQueue
         (m.Age, m.DrawnAge) = (Math.Max(m.Age, was.Age), Math.Max(m.DrawnAge, was.DrawnAge));
         if (child.Phase == Phase.Growing) (m.GrowthR, m.T0) = (m.GrowthR ?? was.GrowthR, m.T0 ?? was.T0);
         if (child.Phase == Phase.Held) (m.HeldSeen, m.HoldR, m.A0, m.P0) = (was.HeldSeen, was.HoldR, was.A0, was.P0);
-        (m.HasDrawn, m.Drawn, m.Record, m.DrawnStrength) = (true, look, body.Record, _world.Settings.FaceStrength);
+        (m.HasDrawn, m.Drawn, m.Record, m.DrawnStrength, m.DrawnBySize) = (true, look, body.Record, _world.Settings.FaceStrength, _world.Settings.BodyBySize);
         _world.Touch();
         return true;
     }

@@ -147,6 +147,15 @@ public sealed record SettingsSnapshot
     public double StatPerception { get; init; } = 0.91;
     public double FaceStrength { get; init; } = 1;
 
+    /// <summary>Whether a child's health, blood and strongest strength go by the size of its body (answer 499; design/growth.md 3.11).</summary>
+    public bool BodyBySize { get; init; } = true;
+
+    /// <summary>Whether the player's grown people get older and die of age (answers 500 and 503; design/aging.md).</summary>
+    public bool Aging { get; init; }
+
+    /// <summary>The age of death with whole limbs, in years.</summary>
+    public double DeathAge { get; init; } = 90;
+
     public bool FamilyFeatures { get; init; } = true;
 
     // Early Childhood
@@ -299,6 +308,9 @@ public sealed record SettingsSnapshot
         Number(nameof(StatDexterity), "statEnd.dexterity", 0.01, 5, 0.01, 1, s => s.StatDexterity, (s, v) => s with { StatDexterity = v }, onPage: true),
         Number(nameof(StatPerception), "statEnd.perception", 0.01, 5, 0.01, 1, s => s.StatPerception, (s, v) => s with { StatPerception = v }, onPage: true),
         Number(nameof(FaceStrength), null, 0, 1.5, 0.05, 1, s => s.FaceStrength, (s, v) => s with { FaceStrength = v }, onPage: true),
+        Switch(nameof(BodyBySize), null, 1, s => s.BodyBySize, (s, v) => s with { BodyBySize = v }, onPage: true),
+        Switch(nameof(Aging), null, 1, s => s.Aging, (s, v) => s with { Aging = v }, onPage: true),
+        Number(nameof(DeathAge), null, 70, 120, 1, 1, s => s.DeathAge, (s, v) => s with { DeathAge = v }, onPage: true),
 
         Switch(nameof(FamilyFeatures), null, 2, s => s.FamilyFeatures, (s, v) => s with { FamilyFeatures = v }, onPage: true),
 
@@ -368,6 +380,9 @@ public sealed record SettingsSnapshot
         StatDexterity = page.StatDexterity,
         StatPerception = page.StatPerception,
         FaceStrength = page.FaceStrength,
+        BodyBySize = page.BodyBySize,
+        Aging = page.Aging,
+        DeathAge = page.DeathAge,
         FamilyFeatures = page.FamilyFeatures,
         HoldDays = page.HoldDays,
         CarriedInfant = page.CarriedInfant,

@@ -4,11 +4,12 @@ using Meitou.Data;
 
 namespace MeitouChildrenOfKenshi;
 
-/// <summary>A map of a child's head without the creases of a grown face, which a worker is asked to make (V238).</summary>
+/// <summary>A map of a child's head without the creases of a grown face, or of an old one's with furrows, which a worker is asked to make (V238; design/aging.md 11).</summary>
 /// <param name="Target">The full path the finished file gets in the cache folder.</param>
 /// <param name="Source">The colour sheet, or for <paramref name="Relief"/> the relief map.</param>
 /// <param name="Places">For a relief map the colour sheet on which its places are found; else <paramref name="Source"/>.</param>
-internal sealed record CreaseFile(string Target, string Source, string Places, CreaseFace Face, double Strength, bool Relief);
+/// <param name="Wear">The step of an old face's skin (<see cref="MeitouChildrenOfKenshi.Wear"/>); 0 for a child's.</param>
+internal sealed record CreaseFile(string Target, string Source, string Places, CreaseFace Face, double Strength, bool Relief, int Wear = 0);
 
 /// <summary>The maps of one head at one step. A human child's paint is not among them: it is a part of its variant (<see cref="SkinPlan"/>).</summary>
 internal sealed record CreasePlan(CreaseFile? Paint, CreaseFile? Relief);
@@ -26,7 +27,8 @@ internal static partial class FaceSkin
     private const string NormalMap = "normal map";
 
     private static readonly ConcurrentDictionary<(string Paint, string? Relief, byte Step), CreasePlan?> CreasePlans = new();
-    private static int _firstCreaseLogged;
+    private static readonly ConcurrentDictionary<(string Paint, string? Relief, byte Wear, CreaseFace Face), CreasePlan?> WornPlans = new();
+    private static int _firstCreaseLogged, _firstWornLogged;
 
     /// <summary>Kenshi's colour sheets of the Shek heads.</summary>
     private static readonly (string Name, CreaseFace Face)[] ShekPaints =
@@ -71,6 +73,7 @@ internal static partial class FaceSkin
     /// </summary>
     internal static CreasePlan? CreasesFor(string installRoot, GameRecord? head, SkinSide skin)
     {
+        if (skin.Wear > 0) return WornFor(installRoot, head, skin);
         if (skin.Crease == 0 || head?.GetPath(TextureMap) is not { Length: > 0 } paint) return null;
 
         // A head that wears copies made here is known by the maps they came from.
@@ -98,6 +101,31 @@ internal static partial class FaceSkin
             CreaseFile? relief = key.Relief is { Length: > 0 } map && Reliefs.FirstOrDefault(r => r.Face == face && Names(map, r.Name)) is { Name: not null } known
                 ? ReliefFile(root, map, known.Places, face, key.Step) : null;
             return paint is null && relief is null ? null : new CreasePlan(paint, relief);
+        }, installRoot);
+    }
+
+    private static string WearPart(int wear) => wear == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $".w{wear}");
+
+    /// <summary>The maps of an old one's head, whatever head it is: its relief map, and its colour sheet unless that is one of the 22, whose variant is worn already.</summary>
+    private static CreasePlan? WornFor(string installRoot, GameRecord? head, SkinSide skin)
+    {
+        if (head?.GetPath(TextureMap) is not { Length: > 0 } paint) return null;
+        if (Origins.TryGetValue(paint, out string? own)) paint = own;
+        string? relief = head.GetPath(NormalMap);
+        if (relief is not null && Origins.TryGetValue(relief, out own)) relief = own;
+        return WornPlans.GetOrAdd((paint, relief, skin.Wear, skin.Worn), static (key, root) =>
+        {
+            CreaseFile? File(string map, bool relief)
+            {
+                if (SkinMaps.Source(root, map, quiet: true) is not { } source || Identity(source) is not { } id) return null;
+
+                string target = Path.Combine(_cache, $"{Path.GetFileNameWithoutExtension(source)}.{id}{WearPart(key.Wear)}{(relief ? ReliefWord : VariantWord)}{key.Face}.a{AlgorithmVersion}.dds");
+                Origins.TryAdd(target, map);
+                return new CreaseFile(target, source, source, key.Face, 0, relief, key.Wear);
+            }
+
+            CreaseFile? worn = FaceCurves.LineOf(key.Paint, 0) is null ? File(key.Paint, relief: false) : null, deep = key.Relief is { Length: > 0 } map ? File(map, relief: true) : null;
+            return worn is null && deep is null ? null : new CreasePlan(worn, deep);
         }, installRoot);
     }
 
@@ -146,7 +174,9 @@ internal static partial class FaceSkin
         byte[] source = File.ReadAllBytes(file.Source);
         int size = SheetVariants.SizeOf(source);
         float[][] own = SheetVariants.Planes(source, Dxt5.Levels(source)[0], alpha: file.Relief), made = [.. own.Select(static plane => (float[])plane.Clone())];
-        if (file.Relief) Creases.Relief(made, PlacesPicture(file, size), size, file.Face, file.Strength);
+        if (file is { Wear: > 0, Relief: true }) Wear.Relief(made, size, file.Face, file.Wear);
+        else if (file.Wear > 0) Wear.Paint(made, size, file.Face, file.Wear);
+        else if (file.Relief) Creases.Relief(made, PlacesPicture(file, size), size, file.Face, file.Strength);
         else Creases.Paint(made, size, file.Face, file.Strength);
         return SheetVariants.Repack(source, own, made, keepLevels: true);
     });
@@ -164,6 +194,12 @@ internal static partial class FaceSkin
         }
 
         throw new NotSupportedException($"no picture of {size} x {size} in {Path.GetFileName(file.Places)}");
+    }
+
+    private static void SayFirstWorn(string? paint, string? relief)
+    {
+        if (Interlocked.Exchange(ref _firstWornLogged, 1) == 0)
+            Say($"[cok] first worn face: paint {(paint is null ? "-" : Path.GetFileName(paint))}, relief {(relief is null ? "-" : Path.GetFileName(relief))}");
     }
 
     private static void SayFirstCreases(string? paint, string? relief)

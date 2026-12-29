@@ -106,7 +106,8 @@ internal sealed partial class LookQueue
     {
         // An imported woman's own values are the originals' stored ones: her record is swollen already.
         if (PregnancyShape.Keep(woman)) _world.Touch();
-        return PregnancyShape.Compute(woman, PregnancyShape.StepOf(woman, _world.Clock.Day, body.Dead), GrownSkin(body));
+        ShapeLook look = PregnancyShape.Compute(woman, PregnancyShape.StepOf(woman, _world.Clock.Day, body.Dead), GrownSkin(body));
+        return look with { Side = look.Side with { Old = OldOf(body) } };
     }
 
     /// <summary>The load path (section 4): her breasts and her belly at once, and a rebuild only when one is needed. One whose pregnancy is over

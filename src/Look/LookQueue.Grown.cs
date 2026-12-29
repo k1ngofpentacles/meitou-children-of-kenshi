@@ -44,8 +44,11 @@ internal sealed partial class LookQueue
 
     private bool HasSkinState(long? lasting) => lasting is long id && _world.Genes.TryGetValue(id, out Genes? genes) && genes.Freckles is not null;
 
-    /// <summary>The face skin of a character without a <see cref="Child"/> on this day, or null: from its genes, else from its head.</summary>
-    private SkinSide? GrownSkin(in LookBody body)
+    /// <summary>The face skin of a character without a <see cref="Child"/> on this day, or null: from its genes, else from its head, and worn by its age.</summary>
+    private SkinSide? GrownSkin(in LookBody body) => Worn(OwnSkin(body), body);
+
+    /// <summary>The same without what age does to it.</summary>
+    private SkinSide? OwnSkin(in LookBody body)
     {
         if (body.Lasting is long lasting && _world.Genes.TryGetValue(lasting, out Genes? genes) && genes.Freckles is not null)
             return FaceSkin.SideFor(genes, _world.Clock.Day);
@@ -91,7 +94,7 @@ internal sealed partial class LookQueue
                 if (_world.Growth.Engine?.Find(lasting) is not { IsNone: false } id || engine.Look(id) is not { } body) return;
 
                 // The skin test. It does not wait for the ten ticks after a join: it writes no slider and no record.
-                if (body.Side?.Skin is null) Give(body, FaceSkin.SideFor(_world.Genes[lasting], _world.Clock.Day), reason);
+                if (body.Side?.Skin is null) Give(body, GrownSkin(body), reason);
                 else Wake(body, woken);
             });
         }
@@ -130,7 +133,7 @@ internal sealed partial class LookQueue
         }
 
         if (NoteStranger(id, body)) return;
-        if (HasSkinState(body.Lasting) || GrownSkin(body) is not { } skin) return;
+        if (HasSkinState(body.Lasting) || OwnSkin(body) is null || GrownSkin(body) is not { } skin) return;
 
         Note(_authored, id);
         if (body.Side?.Skin is null) Give(body, skin, reason);
@@ -183,19 +186,20 @@ internal sealed partial class LookQueue
 
         // Without an entry the skin test gives him one, with the stage of today.
         if (body.Side?.Skin is not { } now) return false;
-        if (now == due) return due.Beard == FaceCurves.BeardStages.Count - 1;
+        // What age has done to it since is no matter of the beard.
+        if (now with { Wear = 0, Worn = default } == due) return due.Beard == FaceCurves.BeardStages.Count - 1;
 
         Request(genes.Lasting, LookReason.Aged);
         return false;
     }
 
     /// <summary>An entry of the queue for a character without a <see cref="Child"/> (3.1, point 4): no slider, and a side with the face
-    /// skin alone. There is no drawn look to compare with, so it is held against the entry on the live record.</summary>
+    /// skin and how old it is. There is no drawn look to compare with, so it is held against the entry on the live record.</summary>
     private bool ServeGrown(LookKey who, Entry entry, LookBody body, ILookWorld engine)
     {
-        if (GrownSkin(body) is not { } skin) return false;
-
-        LookSide side = LookSide.Empty with { Skin = skin };
+        LookSide side = LookSide.Empty with { Skin = GrownSkin(body), Old = OldOf(body) };
+        // One who is no longer drawn old gets a look without anything of it.
+        if (side.IsEmpty && body.Side?.Old is null) return false;
         if (!entry.Force && side.SameAs(body.Side))
         {
             Equal++;
@@ -214,6 +218,7 @@ internal sealed partial class LookQueue
         if (perf.On) perf.Look(perf.Stamp() - started, perf.Allocated() - allocated);
         Applied++;
         By[entry.Reason] = By.GetValueOrDefault(entry.Reason) + 1;
+        if (side.Old is { } old) TellOld(body, old);
         return true;
     }
 }

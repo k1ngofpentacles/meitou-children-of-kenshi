@@ -13,7 +13,7 @@ internal static class TestCommands
 {
     /// <summary>The guarded internals a test can treat as missing (design/tests.md 3.8; _consistency.md 11.1 item 9, which drops
     /// <c>record</c> and <c>lua</c>).</summary>
-    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "hold", "maps", "editor", "editor-rows", "skin", AgeHair.HookName, "christmas", "rejoin", Cradle.HookName, InfantDanger.HookName, InfantDanger.GuardHook, OneArm.HookName, StoryCages.HookName, WreckageDoors.HookName];
+    private static readonly string[] Hooks = ["stats", "voice", "bones", "bulges", "hold", "maps", "editor", "editor-rows", "skin", AgeHair.HookName, OldHair.HookName, Stoop.HookName, "christmas", "rejoin", Cradle.HookName, InfantDanger.HookName, InfantDanger.GuardHook, WayBack.HookName, OneArm.HookName, StoryCages.HookName, WreckageDoors.HookName];
 
     private static readonly string[] TraceAreas = ["growth", "dice", "import", "npc"];
 
@@ -170,10 +170,12 @@ internal static class TestCommands
                 if (name == ChildEditor.HookName) call.Host.Editor.TreatAsMissing();
                 if (name == FaceSkin.HookName) FaceSkin.TreatAsMissing();
                 if (name == AgeHair.HookName) AgeHair.TreatAsMissing();
+                if (name == OldHair.HookName) OldHair.TreatAsMissing();
+                if (name == Stoop.HookName) call.Host.Stoop.TreatAsMissing();
                 if (name == ChristmasDress.HookName) call.Host.Christmas.TreatAsMissing();
                 if (name == HandOverStep.HookName) HandOverStep.TreatAsMissing(call.Host);
                 if (name == Cradle.HookName) call.Host.Cradle.TreatAsMissing();
-                if (name is InfantDanger.HookName or InfantDanger.GuardHook) InfantDanger.TurnOff(call.Host, name, "treated as missing by a test");
+                if (name is InfantDanger.HookName or InfantDanger.GuardHook or WayBack.HookName) InfantDanger.TurnOff(call.Host, name, "treated as missing by a test");
                 if (name == OneArm.HookName) OneArm.TreatAsMissing();
                 if (name == StoryCages.HookName) StoryCages.TreatAsMissing(call.Host);
                 if (name == WreckageDoors.HookName) WreckageDoors.TreatAsMissing(call.Host);

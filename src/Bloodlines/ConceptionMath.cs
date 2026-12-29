@@ -69,10 +69,10 @@ public static class ConceptionMath
 
     /// <summary>The chance that at least one of the next <paramref name="draws"/> hourly draws succeeds, after
     /// <paramref name="rolled"/> hours already drawn. 0 without a draw.</summary>
-    public static double ChanceOver(ImmutableArray<double> chances, int rolled, int draws)
+    public static double ChanceOver(ImmutableArray<double> chances, int rolled, int draws, double share = 1)
     {
         double none = 1;
-        for (int hour = rolled + 1; hour <= rolled + draws; hour++) none *= 1 - HourChance(chances, hour);
+        for (int hour = rolled + 1; hour <= rolled + draws; hour++) none *= 1 - HourChance(chances, hour) * share;
         return 1 - none;
     }
 

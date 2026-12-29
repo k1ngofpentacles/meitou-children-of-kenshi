@@ -132,6 +132,8 @@ internal static class ConceptionCommands
         Block.FactionFull => 14,
         Block.Slave or Block.Chained or Block.Kidnapped or Block.Down => 15,
         Block.Hurt or Block.HealthUnreadable => 16,
+        // Not one of the original's tests.
+        Block.PastAge => 17,
         _ => throw new ArgumentOutOfRangeException(nameof(block), block, null),
     };
 

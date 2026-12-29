@@ -27,7 +27,7 @@ namespace MeitouChildrenOfKenshi;
 public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRateFilter, ICharacterDeathObserver, ICharacterRemovedObserver, IRecruitObserver,
     ICharacterLoadedObserver, IRelationChangeObserver, ITownSwitchObserver, IOffscreenFightRule, IPausedCommandHandler, ICommandWorld, IPeopleWorld, IGrowthWorld, ILookWorld,
     IImportWorld, ISnapshotSource, IInventoryAccessFilter, IOrderTaker, IChooserOwner, IGoalDesireFilter, ICarryObserver,
-    ITargetScoreFilter, ICombatEngageFilter
+    ITargetScoreFilter, ICombatEngageFilter, IPartMaxFilter, IExperienceFilter
 {
     /// <summary>The name of the save entry. Neither it nor the mod's id may ever change: either change orphans every save.</summary>
     public const string Name = "state";
@@ -119,6 +119,16 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
     /// <summary>The pace of an infant's hunger, and that of a woman who nurses (design/childhood.md 4.12 g).</summary>
     public float Rate(World world, in NeedRateAsk ask) => ask.Kind == NeedKind.Hunger ? Cok.Hunger.Rate(ask.Character, ask.Rate) : ask.Rate;
 
+    // ---- IPartMaxFilter, IExperienceFilter: asked for every body part at every step of a body, and for every gain, on any thread ----
+
+    /// <summary>The health of a child's body part goes by its volume (design/growth.md 3.11).</summary>
+    public float Max(World world, in PartMaxAsk ask) => Cok.Body.Max(ask);
+
+    float IExperienceFilter.Gain(World world, in ExperienceGain gain) => Cok.Body.Gain(gain).Amount;
+
+    /// <summary>The three stats that make muscle stop at the ceiling of the child's age.</summary>
+    ExperienceGain IExperienceFilter.Adjust(World world, in ExperienceGain gain) => Cok.Body.Gain(gain);
+
     // ---- IInventoryAccessFilter: asked for the menu and the loot of any character, on any thread, so it reads the character alone ----
 
     /// <summary>The inventory of an infant is kept shut for the player's characters (design/conception.md 3.8, step 13b), by the bundle key,
@@ -152,6 +162,7 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
     {
         chooser.DesireFilter(this);
         Cok.Danger.Register(chooser);
+        Cok.Back.Register(chooser);
     }
 
     /// <summary>0: the job is passed over, and the next one of the list is tried; a goal is not wanted.</summary>
@@ -229,9 +240,13 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
         Cok.Outside.Bind(world, _data);
         Cok.Carry.Bind(world);
         Cok.Danger.Bind(world);
+        Cok.Back.Bind(world, _data);
         Cok.Enemies.Bind(world, _data);
         Cok.Infant.Joining.Bind(world, _data);
         Cok.Keep.Bind(world);
+        Cok.Stride.Bind(world);
+        Cok.Body.Bind(world, _data);
+        Cok.Aging.Bind(world, _data);
     }
 
     // ---- ICommandWorld: asked in Inputs and SlowWorld only, where Next is the current state (also in the paused step, which
@@ -893,6 +908,38 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
         if (data.Items.Create(item) is not { } made) return $"'{item}' could not be made";
 
         return LimbSurgery.Fit(world, data, id, made) ? null : "the engine did not fit it (the part has to be a stump, and the character needs an inventory)";
+    }
+
+    /// <summary>
+    /// <see cref="ChildrenApi"/>'s answer for a character of this system's world: nobody, and no answer, before the world is ready. The first
+    /// question is logged, so that a log shows that another mod asks.
+    /// </summary>
+    internal (bool Child, double? AgeYears) ChildAnswer(CharacterId who)
+    {
+        if (who.IsNone || Cok.Growth.Engine?.Body(who) is not { } body) return default;
+
+        if (!_childAsked)
+        {
+            _childAsked = true;
+            Cok.Log("api: another mod asked whether a character is a child");
+        }
+
+        return Cok.ChildAnswer(body.Lasting, body.RaceId);
+    }
+
+    private bool _childAsked;
+
+    /// <summary>For <c>cok-is-child</c>: the public members found by name and called as a mod without a reference to this one calls them, so
+    /// that a renamed member or a changed signature fails a scenario here and not in somebody else's mod.</summary>
+    (bool Child, double? AgeYears)? ICommandWorld.AskAsAnotherMod(CharacterId id)
+    {
+        if (_world is not { } world) return null;
+
+        Type api = typeof(CokSystem).Assembly.GetType("MeitouChildrenOfKenshi.ChildrenApi", throwOnError: true)!;
+        object?[] arguments = [world, id];
+        bool child = (bool)api.GetMethod("IsChild", [typeof(World), typeof(CharacterId)])!.Invoke(null, arguments)!;
+        double? age = (double?)api.GetMethod("ChildAgeYears", [typeof(World), typeof(CharacterId)])!.Invoke(null, arguments);
+        return (child, age);
     }
 
     // ---- what the world object asks of the engine's world ----

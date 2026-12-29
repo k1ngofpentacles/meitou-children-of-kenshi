@@ -1,0 +1,1510 @@
+{
+ "read me": [
+  "Five columns in every row. The first four are knots by the age of the BODY (columns): straight lines between them, the end value outside. The fifth is the look of the last years, by itself.",
+  "last = clamp((18 - left) / 18) * clamp((years - 90) / 18): years is the age of the person, left the years of life left if the person goes on as now: keeps * (126 - years) + (1 - keeps) * (90 - body), never under 0.",
+  "value = v + last * (fifth - v), v from the first four. It holds for the body AND the face: the face goes by the age of the body, not by the calendar.",
+  "The back alone (rows back, back while running) has a stop: value - keeps * max(0, value - third column). keeps: 1 for who keeps winning back the stats of the body, 0 for who does not, between them the share, so that nobody jumps.",
+  "sliders: the value of the character editor for a person who stands at its usual value; for others add the difference to 25. bulges: LookBulge in game units (1 = 10 cm), the push by column. back: degrees, turned by spine and old.py (bent); the other rows of bearing: old.py (shorter). Drawn at strength 20.",
+  "90, 126 and 18 are for a death at 90; with another age of death see next.md."
+ ],
+ "columns": [
+  25,
+  50,
+  70,
+  90,
+  "the last years"
+ ],
+ "drawn for": [
+  25,
+  45,
+  60,
+  75,
+  90
+ ],
+ "bearing": {
+  "back": [
+   0,
+   7,
+   16,
+   26,
+   36
+  ],
+  "knee": [
+   0,
+   1.5,
+   3.5,
+   6,
+   10
+  ],
+  "swing of the legs, walk": [
+   1,
+   1,
+   0.9,
+   0.76,
+   0.6
+  ],
+  "swing of the arms, walk": [
+   1,
+   1,
+   0.85,
+   0.62,
+   0.4
+  ],
+  "knee, walk": [
+   0,
+   0,
+   2,
+   5,
+   9
+  ],
+  "swing of the legs, run": [
+   1,
+   1,
+   0.92,
+   0.8,
+   0.66
+  ],
+  "swing of the arms, run": [
+   1,
+   1,
+   0.92,
+   0.8,
+   0.65
+  ],
+  "knee, run": [
+   0,
+   0,
+   1,
+   3,
+   5
+  ],
+  "elbow": [
+   0,
+   0,
+   4,
+   10,
+   18
+  ],
+  "spine": {
+   "male": [
+    -0.35,
+    0.6,
+    0.75
+   ],
+   "female": [
+    -0.15,
+    0.45,
+    0.7
+   ]
+  },
+  "back while running": [
+   0,
+   6.3,
+   11.2,
+   14.3,
+   16.2
+  ]
+ },
+ "male": {
+  "body": {
+   "sliders": {
+    "Neck width": [
+     100,
+     101,
+     96,
+     86,
+     76
+    ],
+    "Shoulders": [
+     100,
+     100,
+     98,
+     95,
+     91
+    ],
+    "Hips": [
+     100,
+     101,
+     97,
+     90,
+     82
+    ],
+    "Chest": [
+     100,
+     102,
+     98,
+     90,
+     80
+    ],
+    "Arm bulk": [
+     108.0,
+     110.0,
+     106.0,
+     96.0,
+     80.0
+    ],
+    "Legs bulk": [
+     100.0,
+     100.0,
+     92.0,
+     81.0,
+     70.0
+    ],
+    "Waist": [
+     100.0,
+     113.0,
+     118.0,
+     113.0,
+     102.0
+    ],
+    "Stomach": [
+     100.0,
+     113.0,
+     118.0,
+     113.0,
+     102.0
+    ]
+   },
+   "bulges": [
+    {
+     "name": "buttock",
+     "bone": "Bip01 Pelvis",
+     "offset": [
+      0.9,
+      -0.6,
+      -0.9681
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.2433,
+      -0.5272,
+      -0.72
+     ]
+    },
+    {
+     "name": "buttock",
+     "bone": "Bip01 Pelvis",
+     "offset": [
+      -0.9,
+      -0.6,
+      -0.9681
+     ],
+     "direction": [
+      -0.0,
+      0.0,
+      -1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.2414,
+      -0.5231,
+      -0.72
+     ]
+    },
+    {
+     "name": "delta",
+     "bone": "Bip01 L UpperArm",
+     "offset": [
+      0.1639,
+      -0.7,
+      0.0
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.1,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.119,
+      -0.3174,
+      -0.476
+     ]
+    },
+    {
+     "name": "delta",
+     "bone": "Bip01 R UpperArm",
+     "offset": [
+      -0.1704,
+      -0.7,
+      0.0
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.1,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.12,
+      -0.32,
+      -0.4799
+     ]
+    },
+    {
+     "name": "calf",
+     "bone": "Bip01 L Calf",
+     "offset": [
+      0.0,
+      -1.3823,
+      -0.003
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.5,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      0.0995,
+      0.2274,
+      0.3695
+     ]
+    },
+    {
+     "name": "calf",
+     "bone": "Bip01 R Calf",
+     "offset": [
+      -0.0,
+      -1.3823,
+      -0.003
+     ],
+     "direction": [
+      -0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.5,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      0.0987,
+      0.2255,
+      0.3665
+     ]
+    }
+   ]
+  },
+  "face": {
+   "sliders": {
+    "Nose width": [
+     0,
+     8,
+     15,
+     18,
+     20
+    ],
+    "Nose length": [
+     0,
+     10,
+     22,
+     34,
+     48
+    ],
+    "Nose tilt": [
+     0,
+     -20,
+     -50,
+     -85,
+     -125
+    ],
+    "Mouth size": [
+     0,
+     -20,
+     -45,
+     -65,
+     -75
+    ],
+    "Mouth width": [
+     0,
+     12,
+     20,
+     20,
+     12
+    ],
+    "Eyes narrow": [
+     0,
+     12,
+     30,
+     50,
+     70
+    ],
+    "Eyes depth": [
+     0,
+     -15,
+     -45,
+     -90,
+     -135
+    ],
+    "Eyes tilt": [
+     0,
+     -8,
+     -22,
+     -40,
+     -58
+    ],
+    "Brow position": [
+     0,
+     -10,
+     -22,
+     -35,
+     -50
+    ],
+    "Brow tilt": [
+     0,
+     -15,
+     -40,
+     -70,
+     -100
+    ]
+   },
+   "bulges": [
+    {
+     "name": "ear",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.94,
+      0.68,
+      -0.24
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.9,
+     "stretch": [
+      0.5,
+      1.2,
+      0.7
+     ],
+     "push": [
+      0,
+      0.0551,
+      0.0965,
+      0.1378,
+      0.1754
+     ]
+    },
+    {
+     "name": "ear",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.94,
+      0.68,
+      -0.24
+     ],
+     "direction": [
+      -0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.9,
+     "stretch": [
+      0.5,
+      1.2,
+      0.7
+     ],
+     "push": [
+      0,
+      0.0551,
+      0.0965,
+      0.1378,
+      0.1754
+     ]
+    },
+    {
+     "name": "jowl",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.42,
+      -0.06,
+      0.52
+     ],
+     "direction": [
+      0.4,
+      -1.0,
+      0.1
+     ],
+     "radius": 0.8,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0245,
+      0.0735,
+      0.1306,
+      0.1796
+     ]
+    },
+    {
+     "name": "jowl",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.42,
+      -0.06,
+      0.52
+     ],
+     "direction": [
+      -0.4,
+      -1.0,
+      0.1
+     ],
+     "radius": 0.8,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0245,
+      0.0735,
+      0.1306,
+      0.1796
+     ]
+    },
+    {
+     "name": "hollow",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.434,
+      0.18,
+      0.5169
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.35
+     ],
+     "radius": 0.9,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0419,
+      -0.1678,
+      -0.2936,
+      -0.405
+     ]
+    },
+    {
+     "name": "hollow",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.434,
+      0.18,
+      0.5169
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.35
+     ],
+     "radius": 0.9,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0419,
+      -0.1678,
+      -0.2936,
+      -0.405
+     ]
+    },
+    {
+     "name": "temple",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.49,
+      1.08,
+      0.46
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.7,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.02,
+      -0.1201,
+      -0.2002,
+      -0.2802
+     ]
+    },
+    {
+     "name": "temple",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.49,
+      1.08,
+      0.46
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.7,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.02,
+      -0.1201,
+      -0.2002,
+      -0.2802
+     ]
+    },
+    {
+     "name": "corner",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.36,
+      0.12,
+      0.9
+     ],
+     "direction": [
+      0.05,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.36,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0117,
+      0.0469,
+      0.0939,
+      0.1408
+     ]
+    },
+    {
+     "name": "corner",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.36,
+      0.12,
+      0.9
+     ],
+     "direction": [
+      -0.05,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.36,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0117,
+      0.0469,
+      0.0939,
+      0.1408
+     ]
+    },
+    {
+     "name": "throat",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.0,
+      -0.22,
+      0.52
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.35
+     ],
+     "radius": 0.9,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.034,
+      0.102,
+      0.1785,
+      0.2464
+     ]
+    },
+    {
+     "name": "lid",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.5,
+      0.96,
+      0.76
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.32,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0129,
+      0.0386,
+      0.0772,
+      0.1157
+     ]
+    },
+    {
+     "name": "lid",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.5,
+      0.96,
+      0.76
+     ],
+     "direction": [
+      -0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.32,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0129,
+      0.0386,
+      0.0772,
+      0.1157
+     ]
+    }
+   ]
+  }
+ },
+ "female": {
+  "body": {
+   "sliders": {
+    "Neck width": [
+     100,
+     101,
+     96,
+     86,
+     72
+    ],
+    "Shoulders": [
+     100,
+     100,
+     98,
+     95,
+     91
+    ],
+    "Hips": [
+     100,
+     101,
+     97,
+     90,
+     82
+    ],
+    "Chest": [
+     100,
+     102,
+     98,
+     90,
+     80
+    ],
+    "Breast height": [
+     100,
+     85,
+     62,
+     42,
+     25
+    ],
+    "Breast size": [
+     85,
+     88,
+     82,
+     70,
+     55
+    ],
+    "Arm bulk": [
+     100.0,
+     105.0,
+     102.0,
+     91.0,
+     75.0
+    ],
+    "Legs bulk": [
+     100.0,
+     102.0,
+     95.0,
+     83.0,
+     70.0
+    ],
+    "Waist": [
+     100.0,
+     132.0,
+     155.0,
+     155.0,
+     141.0
+    ],
+    "Stomach": [
+     100.0,
+     132.0,
+     155.0,
+     155.0,
+     141.0
+    ]
+   },
+   "bulges": [
+    {
+     "name": "buttock",
+     "bone": "Bip01 Pelvis",
+     "offset": [
+      0.9,
+      -0.6,
+      -0.9333
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.2298,
+      -0.4979,
+      -0.6894
+     ]
+    },
+    {
+     "name": "buttock",
+     "bone": "Bip01 Pelvis",
+     "offset": [
+      -0.9,
+      -0.6,
+      -0.934
+     ],
+     "direction": [
+      -0.0,
+      0.0,
+      -1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.2298,
+      -0.4978,
+      -0.6893
+     ]
+    },
+    {
+     "name": "delta",
+     "bone": "Bip01 L UpperArm",
+     "offset": [
+      0.1884,
+      -0.7,
+      0.0
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.1,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.1222,
+      -0.3259,
+      -0.4888
+     ]
+    },
+    {
+     "name": "delta",
+     "bone": "Bip01 R UpperArm",
+     "offset": [
+      -0.1247,
+      -0.7,
+      0.0
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.1,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.1084,
+      -0.2891,
+      -0.4337
+     ]
+    },
+    {
+     "name": "pouch",
+     "bone": "Bip01 Spine",
+     "offset": [
+      0.0,
+      1.5,
+      0.9332
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.3,
+      0.9,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0342,
+      0.1538,
+      0.3248,
+      0.4786
+     ]
+    },
+    {
+     "name": "hip edge",
+     "bone": "Bip01 Pelvis",
+     "offset": [
+      0.0,
+      0.3,
+      0.6793
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.3,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      -0.1359,
+      -0.3738,
+      -0.6116
+     ]
+    },
+    {
+     "name": "calf",
+     "bone": "Bip01 L Calf",
+     "offset": [
+      0.0,
+      -1.3342,
+      -0.0031
+     ],
+     "direction": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.5,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      0.1073,
+      0.2452,
+      0.3984
+     ]
+    },
+    {
+     "name": "calf",
+     "bone": "Bip01 R Calf",
+     "offset": [
+      -0.0,
+      -1.3342,
+      -0.0031
+     ],
+     "direction": [
+      -0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 1.6,
+     "stretch": [
+      1.0,
+      1.5,
+      1.0
+     ],
+     "push": [
+      0,
+      0,
+      0.1072,
+      0.245,
+      0.3982
+     ]
+    }
+   ]
+  },
+  "face": {
+   "sliders": {
+    "Nose width": [
+     0,
+     8,
+     15,
+     18,
+     20
+    ],
+    "Nose length": [
+     0,
+     10,
+     22,
+     34,
+     48
+    ],
+    "Nose tilt": [
+     0,
+     -20,
+     -45,
+     -80,
+     -115
+    ],
+    "Mouth size": [
+     0,
+     -20,
+     -45,
+     -75,
+     -100
+    ],
+    "Mouth width": [
+     0,
+     12,
+     20,
+     20,
+     12
+    ],
+    "Eyes narrow": [
+     0,
+     12,
+     30,
+     50,
+     70
+    ],
+    "Eyes depth": [
+     0,
+     -12,
+     -35,
+     -65,
+     -95
+    ],
+    "Eyes tilt": [
+     0,
+     -8,
+     -22,
+     -40,
+     -58
+    ],
+    "Brow position": [
+     0,
+     0,
+     -2,
+     -5,
+     -8
+    ],
+    "Brow tilt": [
+     0,
+     -15,
+     -35,
+     -55,
+     -75
+    ],
+    "Cheeks": [
+     0,
+     5,
+     -10,
+     -40,
+     -75
+    ],
+    "Cheekbones": [
+     0,
+     0,
+     8,
+     16,
+     22
+    ],
+    "Jaw": [
+     0,
+     0,
+     -10,
+     -25,
+     -40
+    ],
+    "Chin width": [
+     0,
+     0,
+     -8,
+     -18,
+     -30
+    ]
+   },
+   "bulges": [
+    {
+     "name": "ear",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.94,
+      0.64,
+      -0.63
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.9,
+     "stretch": [
+      0.5,
+      1.2,
+      0.7
+     ],
+     "push": [
+      0,
+      0.0643,
+      0.1125,
+      0.1607,
+      0.2025
+     ]
+    },
+    {
+     "name": "ear",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.94,
+      0.64,
+      -0.63
+     ],
+     "direction": [
+      -0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.9,
+     "stretch": [
+      0.5,
+      1.2,
+      0.7
+     ],
+     "push": [
+      0,
+      0.0657,
+      0.115,
+      0.1643,
+      0.2025
+     ]
+    },
+    {
+     "name": "jowl",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.36,
+      -0.18,
+      0.3
+     ],
+     "direction": [
+      0.4,
+      -1.0,
+      0.1
+     ],
+     "radius": 0.75,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0268,
+      0.0805,
+      0.1431,
+      0.1968
+     ]
+    },
+    {
+     "name": "jowl",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.36,
+      -0.18,
+      0.3
+     ],
+     "direction": [
+      -0.4,
+      -1.0,
+      0.1
+     ],
+     "radius": 0.75,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0279,
+      0.0837,
+      0.1488,
+      0.2045
+     ]
+    },
+    {
+     "name": "hollow",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.3776,
+      0.04,
+      0.2617
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.35
+     ],
+     "radius": 0.9,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0419,
+      -0.1677,
+      -0.2935,
+      -0.405
+     ]
+    },
+    {
+     "name": "hollow",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.3617,
+      0.04,
+      0.2561
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.35
+     ],
+     "radius": 0.9,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0416,
+      -0.1663,
+      -0.291,
+      -0.405
+     ]
+    },
+    {
+     "name": "temple",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.49,
+      0.99,
+      0.09
+     ],
+     "direction": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.7,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0207,
+      -0.1244,
+      -0.2074,
+      -0.2903
+     ]
+    },
+    {
+     "name": "temple",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.49,
+      0.99,
+      0.09
+     ],
+     "direction": [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     "radius": 0.7,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      -0.0219,
+      -0.1314,
+      -0.219,
+      -0.3066
+     ]
+    },
+    {
+     "name": "corner",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.33,
+      0.0,
+      0.56
+     ],
+     "direction": [
+      0.05,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.36,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0081,
+      0.0326,
+      0.0652,
+      0.0978
+     ]
+    },
+    {
+     "name": "corner",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.33,
+      0.0,
+      0.56
+     ],
+     "direction": [
+      -0.05,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.36,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0086,
+      0.0344,
+      0.0689,
+      0.1033
+     ]
+    },
+    {
+     "name": "throat",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.0,
+      -0.32,
+      0.14
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.35
+     ],
+     "radius": 0.85,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0413,
+      0.1239,
+      0.2168,
+      0.2994
+     ]
+    },
+    {
+     "name": "lid",
+     "bone": "Bip01 Head",
+     "offset": [
+      0.5,
+      0.82,
+      0.39
+     ],
+     "direction": [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.32,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0133,
+      0.0398,
+      0.0796,
+      0.1194
+     ]
+    },
+    {
+     "name": "lid",
+     "bone": "Bip01 Head",
+     "offset": [
+      -0.5,
+      0.82,
+      0.39
+     ],
+     "direction": [
+      -0.0,
+      -1.0,
+      0.0
+     ],
+     "radius": 0.32,
+     "stretch": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "push": [
+      0,
+      0.0128,
+      0.0385,
+      0.0769,
+      0.1154
+     ]
+    }
+   ]
+  }
+ }
+}

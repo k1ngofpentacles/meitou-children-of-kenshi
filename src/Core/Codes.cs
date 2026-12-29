@@ -6,7 +6,7 @@ namespace MeitouChildrenOfKenshi;
 /// </summary>
 internal static class Codes
 {
-    /// <summary>The task types of the two goals of the mod's own: the flight of whoever carries a baby or is late in a pregnancy, and the
-    /// father's guard. The code that acts on them claims both with <c>AddGoalType</c>; unclaimed, the game never chooses them.</summary>
-    internal const int FlightGoal = 733101, GuardGoal = 733102;
+    /// <summary>The task types of the three goals of the mod's own: the flight of whoever carries a baby or is late in a pregnancy, the father's
+    /// guard, and a child's way back to safety. The code that acts on them claims them with <c>AddGoalType</c>; unclaimed, the game never chooses them.</summary>
+    internal const int FlightGoal = 733101, GuardGoal = 733102, ReturnGoal = 733103;
 }

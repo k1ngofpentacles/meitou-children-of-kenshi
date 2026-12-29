@@ -86,10 +86,16 @@ public sealed class Mod : IMod
         InfantClothes.Register(context, host.Log);
         SkinUnderClothes.Register(context, host.Log);
         context.AddPoseModifier(host.Cradle);
+        // The old (design/aging.md 11): face and bulges, bearing, and the colour of the hair.
+        context.AddLookExtras(OldLook.Extras);
+        context.AddPoseModifier(host.Stoop);
+        OldHair.Install(context.Harmony, context.Log);
         Func<CharacterId, bool> drawn = id => context.DrawnAt(EffectAnchor.Bone(id, Cradle.Upper)) is not null;
         context.AddFrame(_ => host.Cradle.OnFrame(drawn));
         HipAnchor.Install(context.Harmony, context.Log, host.Cradle);
         RejectedFile.Install(context.Harmony, context.Log, Id);
+        SaveScale.Install(context.Harmony, context.Log);
+        WoundPace.Install(context.Harmony, context.Log);
 
         // Its lying body takes the child's measures when it joins (design/look.md section 7, row 15).
         LyingBody.Check(context.Log);
@@ -172,6 +178,7 @@ public sealed class Mod : IMod
         // first, then the system, which says for each world what acts on them.
         InfantDanger.Claim(host, InfantDanger.HookName, () => context.AddGoalType(InfantDanger.Flight, "Running from enemies"));
         InfantDanger.Claim(host, InfantDanger.GuardHook, () => context.AddGoalType(InfantDanger.Guarding, "Guarding the baby"));
+        InfantDanger.Claim(host, WayBack.HookName, () => context.AddGoalType(WayBack.Returning, "Returning to safety"));
 
         // The name keys the save entry (design/state.md 2.2): it may never change.
         context.AddSystem(CokSystem.Name, _ => new CokSystem(host, context.Population), SystemAnchor.End);

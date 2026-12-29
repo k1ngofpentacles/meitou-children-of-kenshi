@@ -1,0 +1,717 @@
+{
+ "read me": "What the engine says beside old-look.json: the sliders of the character editor with their limits and record keys (figure-bench, reader sliders), and the mean direction of each limb part over each gait clip in degrees ahead of straight down (runs/_lane-bodies/means.py). For gen_old_cs.py.",
+ "sliders": {
+  "male": {
+   "Neck width": {
+    "min": 70,
+    "max": 150,
+    "keys": [
+     "Neck width"
+    ]
+   },
+   "Shoulders": {
+    "min": 90,
+    "max": 110,
+    "keys": [
+     "Shoulders"
+    ]
+   },
+   "Hips": {
+    "min": 75,
+    "max": 145,
+    "keys": [
+     "Hips"
+    ]
+   },
+   "Chest": {
+    "min": 55,
+    "max": 180,
+    "keys": [
+     "Chest"
+    ]
+   },
+   "Arm bulk": {
+    "min": 70,
+    "max": 145,
+    "keys": [
+     "Arm bulk"
+    ]
+   },
+   "Legs bulk": {
+    "min": 70,
+    "max": 140,
+    "keys": [
+     "Legs bulk"
+    ]
+   },
+   "Waist": {
+    "min": 35,
+    "max": 155,
+    "keys": [
+     "Waist"
+    ]
+   },
+   "Stomach": {
+    "min": 70,
+    "max": 200,
+    "keys": [
+     "Stomach"
+    ]
+   },
+   "Nose width": {
+    "min": -60,
+    "max": 120,
+    "keys": [
+     "wide_nose"
+    ]
+   },
+   "Nose length": {
+    "min": -65,
+    "max": 100,
+    "keys": [
+     "long_nose"
+    ]
+   },
+   "Nose tilt": {
+    "min": -200,
+    "max": 200,
+    "keys": [
+     "tiltup_nose",
+     "tiltdown_nose"
+    ]
+   },
+   "Mouth size": {
+    "min": -100,
+    "max": 120,
+    "keys": [
+     "big_mouth"
+    ]
+   },
+   "Mouth width": {
+    "min": -130,
+    "max": 150,
+    "keys": [
+     "wide_mouth"
+    ]
+   },
+   "Eyes narrow": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "narrow_eyes"
+    ]
+   },
+   "Eyes depth": {
+    "min": -180,
+    "max": 180,
+    "keys": [
+     "shallow_eyes"
+    ]
+   },
+   "Eyes tilt": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "tiltup_eyes",
+     "tiltdown_eyes"
+    ]
+   },
+   "Brow position": {
+    "min": -200,
+    "max": 200,
+    "keys": [
+     "high_brow",
+     "low_brow"
+    ]
+   },
+   "Brow tilt": {
+    "min": -200,
+    "max": 200,
+    "keys": [
+     "tiltdown_brow",
+     "tiltup_brow"
+    ]
+   }
+  },
+  "female": {
+   "Neck width": {
+    "min": 50,
+    "max": 200,
+    "keys": [
+     "Neck width"
+    ]
+   },
+   "Shoulders": {
+    "min": 90,
+    "max": 110,
+    "keys": [
+     "Shoulders"
+    ]
+   },
+   "Hips": {
+    "min": 75,
+    "max": 145,
+    "keys": [
+     "Hips"
+    ]
+   },
+   "Chest": {
+    "min": 55,
+    "max": 180,
+    "keys": [
+     "Chest"
+    ]
+   },
+   "Breast height": {
+    "min": 0,
+    "max": 140,
+    "keys": [
+     "Breast height"
+    ]
+   },
+   "Breast size": {
+    "min": 25,
+    "max": 150,
+    "keys": [
+     "Breast size"
+    ]
+   },
+   "Arm bulk": {
+    "min": 70,
+    "max": 145,
+    "keys": [
+     "Arm bulk"
+    ]
+   },
+   "Legs bulk": {
+    "min": 70,
+    "max": 140,
+    "keys": [
+     "Legs bulk"
+    ]
+   },
+   "Waist": {
+    "min": 15,
+    "max": 155,
+    "keys": [
+     "Waist"
+    ]
+   },
+   "Stomach": {
+    "min": 70,
+    "max": 200,
+    "keys": [
+     "Stomach"
+    ]
+   },
+   "Nose width": {
+    "min": -60,
+    "max": 120,
+    "keys": [
+     "wide_nose"
+    ]
+   },
+   "Nose length": {
+    "min": -75,
+    "max": 140,
+    "keys": [
+     "long_nose"
+    ]
+   },
+   "Nose tilt": {
+    "min": -150,
+    "max": 100,
+    "keys": [
+     "tiltup_nose",
+     "tiltdown_nose"
+    ]
+   },
+   "Mouth size": {
+    "min": -100,
+    "max": 120,
+    "keys": [
+     "big_mouth"
+    ]
+   },
+   "Mouth width": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "wide_mouth"
+    ]
+   },
+   "Eyes narrow": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "narrow_eyes"
+    ]
+   },
+   "Eyes depth": {
+    "min": -180,
+    "max": 180,
+    "keys": [
+     "shallow_eyes"
+    ]
+   },
+   "Eyes tilt": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "tiltup_eyes",
+     "tiltdown_eyes"
+    ]
+   },
+   "Brow position": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "high_brows",
+     "low_brows"
+    ]
+   },
+   "Brow tilt": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "tiltdown_brow",
+     "tiltup_brow"
+    ]
+   },
+   "Cheeks": {
+    "min": -150,
+    "max": 150,
+    "keys": [
+     "wide_cheeks"
+    ]
+   },
+   "Cheekbones": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "wide_cheekbones",
+     "narrow_cheekbones"
+    ]
+   },
+   "Jaw": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "wide_jaw",
+     "narrow_jaw"
+    ]
+   },
+   "Chin width": {
+    "min": -100,
+    "max": 100,
+    "keys": [
+     "wide_chin"
+    ]
+   }
+  }
+ },
+ "gaits": {
+  "male": {
+   "foot standing": 62.25,
+   "walk lower": {
+    "Thigh": [
+     13.2,
+     13.5
+    ],
+    "Calf": [
+     -21.1,
+     -20.8
+    ],
+    "Foot": [
+     50.1,
+     51.9
+    ]
+   },
+   "limp L lower": {
+    "Thigh": [
+     -5.7,
+     24.6
+    ],
+    "Calf": [
+     -20.3,
+     -15.2
+    ],
+    "Foot": [
+     61.4,
+     57.6
+    ]
+   },
+   "limp R lower": {
+    "Thigh": [
+     24.6,
+     -9.5
+    ],
+    "Calf": [
+     -15.2,
+     -19.1
+    ],
+    "Foot": [
+     57.6,
+     55.1
+    ]
+   },
+   "jog lower": {
+    "Thigh": [
+     7.3,
+     6.1
+    ],
+    "Calf": [
+     -46.4,
+     -52.3
+    ],
+    "Foot": [
+     25.8,
+     19.3
+    ]
+   },
+   "jog lower limp L": {
+    "Thigh": [
+     7.2,
+     31.0
+    ],
+    "Calf": [
+     -40.5,
+     -9.3
+    ],
+    "Foot": [
+     12.4,
+     63.5
+    ]
+   },
+   "jog lower limp R": {
+    "Thigh": [
+     31.0,
+     7.2
+    ],
+    "Calf": [
+     -9.3,
+     -40.5
+    ],
+    "Foot": [
+     63.4,
+     12.4
+    ]
+   },
+   "run lower": {
+    "Thigh": [
+     8.1,
+     12.5
+    ],
+    "Calf": [
+     -66.0,
+     -58.9
+    ],
+    "Foot": [
+     -2.1,
+     5.3
+    ]
+   },
+   "walk upper": {
+    "UpperArm": [
+     4.0,
+     -5.4
+    ],
+    "Forearm": [
+     15.2,
+     11.7
+    ]
+   },
+   "walk upper sword": {
+    "UpperArm": [
+     4.0,
+     -5.4
+    ],
+    "Forearm": [
+     15.2,
+     11.7
+    ]
+   },
+   "limp L upper": {
+    "UpperArm": [
+     -9.7,
+     -33.0
+    ],
+    "Forearm": [
+     34.6,
+     11.7
+    ]
+   },
+   "limp R upper": {
+    "UpperArm": [
+     -10.2,
+     -29.2
+    ],
+    "Forearm": [
+     34.2,
+     13.6
+    ]
+   },
+   "jog upper": {
+    "UpperArm": [
+     -30.6,
+     -37.1
+    ],
+    "Forearm": [
+     78.6,
+     75.4
+    ]
+   },
+   "jog upper sword": {
+    "UpperArm": [
+     -30.6,
+     -22.8
+    ],
+    "Forearm": [
+     78.7,
+     18.5
+    ]
+   },
+   "jog upper limp L": {
+    "UpperArm": [
+     -4.4,
+     -31.6
+    ],
+    "Forearm": [
+     57.6,
+     28.8
+    ]
+   },
+   "jog upper limp R": {
+    "UpperArm": [
+     -31.6,
+     -4.5
+    ],
+    "Forearm": [
+     28.8,
+     57.6
+    ]
+   },
+   "run upper": {
+    "UpperArm": [
+     -27.4,
+     -36.7
+    ],
+    "Forearm": [
+     56.0,
+     37.2
+    ]
+   },
+   "run upper sword": {
+    "UpperArm": [
+     -26.3,
+     -41.8
+    ],
+    "Forearm": [
+     33.3,
+     -13.9
+    ]
+   }
+  },
+  "female": {
+   "foot standing": 59.3,
+   "walk lower": {
+    "Thigh": [
+     12.6,
+     12.9
+    ],
+    "Calf": [
+     -21.7,
+     -21.4
+    ],
+    "Foot": [
+     47.3,
+     49.1
+    ]
+   },
+   "limp L lower": {
+    "Thigh": [
+     -5.9,
+     23.9
+    ],
+    "Calf": [
+     -20.5,
+     -15.9
+    ],
+    "Foot": [
+     58.5,
+     54.6
+    ]
+   },
+   "limp R lower": {
+    "Thigh": [
+     23.9,
+     -9.6
+    ],
+    "Calf": [
+     -15.9,
+     -19.3
+    ],
+    "Foot": [
+     54.6,
+     52.2
+    ]
+   },
+   "jog lower": {
+    "Thigh": [
+     6.1,
+     4.9
+    ],
+    "Calf": [
+     -47.6,
+     -53.6
+    ],
+    "Foot": [
+     22.8,
+     16.4
+    ]
+   },
+   "jog lower limp L": {
+    "Thigh": [
+     6.2,
+     30.3
+    ],
+    "Calf": [
+     -41.4,
+     -10.0
+    ],
+    "Foot": [
+     10.2,
+     60.5
+    ]
+   },
+   "jog lower limp R": {
+    "Thigh": [
+     30.3,
+     6.2
+    ],
+    "Calf": [
+     -10.0,
+     -41.4
+    ],
+    "Foot": [
+     60.5,
+     10.2
+    ]
+   },
+   "run lower": {
+    "Thigh": [
+     6.3,
+     10.9
+    ],
+    "Calf": [
+     -67.6,
+     -60.5
+    ],
+    "Foot": [
+     -5.1,
+     2.7
+    ]
+   },
+   "walk upper": {
+    "UpperArm": [
+     4.0,
+     -5.4
+    ],
+    "Forearm": [
+     15.1,
+     11.7
+    ]
+   },
+   "walk upper sword": {
+    "UpperArm": [
+     4.0,
+     -5.4
+    ],
+    "Forearm": [
+     15.1,
+     11.7
+    ]
+   },
+   "limp L upper": {
+    "UpperArm": [
+     -9.7,
+     -33.0
+    ],
+    "Forearm": [
+     34.6,
+     11.7
+    ]
+   },
+   "limp R upper": {
+    "UpperArm": [
+     -10.1,
+     -29.2
+    ],
+    "Forearm": [
+     34.2,
+     13.6
+    ]
+   },
+   "jog upper": {
+    "UpperArm": [
+     -31.0,
+     -37.4
+    ],
+    "Forearm": [
+     78.5,
+     75.0
+    ]
+   },
+   "jog upper sword": {
+    "UpperArm": [
+     -30.7,
+     -22.8
+    ],
+    "Forearm": [
+     78.7,
+     18.5
+    ]
+   },
+   "jog upper limp L": {
+    "UpperArm": [
+     -4.3,
+     -31.7
+    ],
+    "Forearm": [
+     57.4,
+     28.8
+    ]
+   },
+   "jog upper limp R": {
+    "UpperArm": [
+     -31.7,
+     -4.3
+    ],
+    "Forearm": [
+     28.8,
+     57.4
+    ]
+   },
+   "run upper": {
+    "UpperArm": [
+     -27.3,
+     -36.5
+    ],
+    "Forearm": [
+     56.2,
+     37.4
+    ]
+   },
+   "run upper sword": {
+    "UpperArm": [
+     -26.4,
+     -41.7
+    ],
+    "Forearm": [
+     33.3,
+     -13.8
+    ]
+   }
+  }
+ }
+}

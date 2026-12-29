@@ -169,7 +169,8 @@ internal static partial class FaceSkin
         Plans.Clear();
         CreaseMaker = null;
         CreasePlans.Clear();
-        _firstCreaseLogged = 0;
+        WornPlans.Clear();
+        _firstCreaseLogged = _firstWornLogged = 0;
         _missingLogged = _faultLogged = _firstLogged = _firstBeardLogged = 0;
         _failVariant = _failMask = 0;
         SkinCache.ForTest(null);
@@ -289,8 +290,8 @@ internal static partial class FaceSkin
     /// unlike any file of the game or a mod, which the engine would find first by the bare name.
     /// A step of the creases (V238) stands before the word; without one the name is what it was before there were any.
     /// </summary>
-    internal static string VariantName(string sheet, string? eye, int brow, int beard, int grownEye, int crease = 0) => string.Create(CultureInfo.InvariantCulture,
-        $"{Path.GetFileNameWithoutExtension(sheet)}.{Identity(sheet)}{CreasePart(crease)}{VariantWord}s{brow}g{beard}.e{grownEye}.{(eye is null ? null : Identity(eye)) ?? "none"}.a{AlgorithmVersion}.dds");
+    internal static string VariantName(string sheet, string? eye, int brow, int beard, int grownEye, int crease = 0, int wear = 0) => string.Create(CultureInfo.InvariantCulture,
+        $"{Path.GetFileNameWithoutExtension(sheet)}.{Identity(sheet)}{CreasePart(crease)}{WearPart(wear)}{VariantWord}s{brow}g{beard}.e{grownEye}.{(eye is null ? null : Identity(eye)) ?? "none"}.a{AlgorithmVersion}.dds");
 
     /// <summary>A mask's file name: the source's base name and identity, the pattern, the layout (f or m) and the half.</summary>
     internal static string MaskName(string source, int pattern, bool female, int half) => string.Create(CultureInfo.InvariantCulture,
@@ -314,7 +315,7 @@ internal static partial class FaceSkin
         return Plans.GetOrAdd((sheet, eye, skin, line.GrownEye), static (key, state) =>
         {
             (string root, EyeLine line, string map) = state;
-            string variant = Path.Combine(_cache, VariantName(key.Sheet, key.Eye, key.Skin.Brow, key.Skin.Beard, key.Number, key.Skin.Crease));
+            string variant = Path.Combine(_cache, VariantName(key.Sheet, key.Eye, key.Skin.Brow, key.Skin.Beard, key.Number, key.Skin.Crease, key.Skin.Wear));
             Origins.TryAdd(variant, map);
 
             string? mask = null;
@@ -399,7 +400,11 @@ internal static partial class FaceSkin
 
             string? relief = Creased(creases?.Relief);
             if (paint is not null || relief is not null) _setHead!.Invoke(c, [HeadCopy(head, paint, relief)]);
-            if (creases is not null && (paint is not null || relief is not null)) SayFirstCreases(paint, relief);
+            if (creases is not null && (paint is not null || relief is not null))
+            {
+                if (skin.Wear > 0) SayFirstWorn(paint, relief);
+                else SayFirstCreases(paint, relief);
+            }
             if (plan is null && paint is not null) SkinCache.Used(paint);
             if (relief is not null) SkinCache.Used(relief);
         }

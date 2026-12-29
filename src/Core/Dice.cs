@@ -13,6 +13,9 @@ public enum DrawKind
     TargetRoll = 1,
     TargetRollBorn = 2,
     AdultHead = 3,
+
+    /// <summary>The age somebody without a birth day in the mod begins to age at (answer 502). A fixed draw.</summary>
+    StartAge = 4,
     FertilityOffset = 20,
     Conception = 21,
     Sex = 22,

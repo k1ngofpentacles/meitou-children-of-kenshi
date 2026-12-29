@@ -86,6 +86,7 @@ internal static class SheetVariants
 
         // The creases after the stage's own paint (V238, point 5): the brows fade with the rest.
         Creases.Paint(painted, size, line.Female ? CreaseFace.Girl : CreaseFace.Boy, FaceCurves.CreaseStrength(line.Female, skin.Crease));
+        if (skin.Wear > 0) Wear.Paint(painted, size, line.Female ? CreaseFace.Girl : CreaseFace.Boy, skin.Wear);
         return Repack(sheet, own, painted);
     }
 

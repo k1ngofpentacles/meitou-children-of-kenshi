@@ -73,6 +73,7 @@ public sealed partial class Growth
     /// <summary>The update with t at 1 or more: steps 2 to 6. Step 1 was the update itself.</summary>
     private void Mature(IGrowthWorld engine, Child child, GrowthBody body, RaceEntry entry)
     {
+        world.Body.Release(child.Lasting);
         ComeOfAge(child, body, entry.Growth);
         AfterGenes(engine, child, body, entry, byCommand: false);
     }
@@ -169,6 +170,7 @@ public sealed partial class Growth
         if (id.IsNone || engine.Body(id) is not { } body) throw new InvalidOperationException("the character is not in the world");
         if (world.Races.ByChildRace(child.RaceKey) is not { } entry) throw new InvalidOperationException($"no race entry for {child.RaceKey}");
 
+        world.Body.Release(child.Lasting);
         GrowthEntry growth = entry.Growth;
         child.Female = body.Female;                                                                         // 0
         if (child.Phase != Phase.Grown || child.GrownBy != GrownBy.None)                                    // 1

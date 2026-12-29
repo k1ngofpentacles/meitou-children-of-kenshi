@@ -15,7 +15,7 @@ public sealed record StateWriteFaults(bool Newer = false, bool CorruptChildren =
 public static class StateWriter
 {
     /// <summary>The order of the sections this build writes.</summary>
-    public static readonly IReadOnlyList<string> Order = ["names", "people", "children", "women", "genes", "npc", "quest", "misc", "kept"];
+    public static readonly IReadOnlyList<string> Order = ["names", "people", "children", "women", "genes", "npc", "quest", "misc", "kept", "aged"];
 
     public static byte[] Write(StateTables tables, string modVersion, double savedDay, StateWriteFaults? faults = null)
     {
@@ -30,6 +30,7 @@ public static class StateWriter
             ["quest"] = Section(tables, "quest", w => Quest(w, tables)),
             ["misc"] = Section(tables, "misc", w => Misc(w, tables)),
             ["kept"] = Section(tables, "kept", w => Kept(w, tables, names)),
+            ["aged"] = Section(tables, "aged", w => AgedOf(w, tables, names)),
         };
 
         // Last, when every section has named what it uses.
@@ -378,6 +379,34 @@ public static class StateWriter
                 Opt(r, k.Head);
                 FaceSkin(r, k);
                 r.Write(k.TakenDay);
+            });
+        }
+    }
+
+    /// <summary>Those who have aged (design/aging.md 8). An older build keeps the section as bytes.</summary>
+    private static void AgedOf(BinaryWriter w, StateTables t, NameTable names)
+    {
+        Opt(w, t.AgedTo);
+        w.Write(t.Aged.Count);
+        foreach (Aged a in t.Aged.Values.OrderBy(a => a.Lasting))
+        {
+            Rec(w, a.Tail, r =>
+            {
+                r.Write(a.Lasting);
+                r.Write(a.Years);
+                r.Write(a.Body);
+                r.Write(a.Heart);
+                r.Write(a.Thinned);
+                r.Write(a.InForce);
+                NMap(r, names, a.Full);
+                NMap(r, names, a.BestAge);
+                NMap(r, names, a.Low);
+                r.Write(a.Cause.ToString());
+                r.Write(a.Away);
+                NMap(r, names, a.Now);
+                r.Write(a.Pace);
+                r.Write(a.LegLost);
+                r.Write(a.Race);
             });
         }
     }

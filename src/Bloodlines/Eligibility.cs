@@ -184,6 +184,7 @@ public sealed class Eligibility(CokWorld world)
         if (cycle.Pregnancy is not null) return Block.Pregnant;
         if (cycle.CooldownEnd is { } end && now < end) return Block.Cooldown;
         if (cycle.ChildCount >= settings.MaxChildren) return Block.MaxChildren;
+        if (world.Aging.ChildBearing(cycle.Lasting) <= 0) return Block.PastAge;
         if (ignoreWindow) return Block.None;
 
         return cycle.Offset is { } offset && ConceptionMath.Window(now, offset, settings.CycleDays, settings.WindowDays).Open ? Block.None : Block.Window;

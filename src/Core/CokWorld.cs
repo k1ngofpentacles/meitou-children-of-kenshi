@@ -26,7 +26,7 @@ public enum WorldOrigin
 /// <c>OwnSquad</c> are always shown.</summary>
 public enum NoticeKind
 {
-    Matured, Conceived, Miscarried, Stillbirth, BornGirl, BornBoy, Joined, OwnSquad, InfantDied, BirthWaits, Released, WindowOpened, Trying, Problem, Story, Suspended,
+    DiedOfAge, Matured, Conceived, Miscarried, Stillbirth, BornGirl, BornBoy, Joined, OwnSquad, InfantDied, BirthWaits, Released, WindowOpened, Trying, Problem, Story, Suspended,
 }
 
 /// <summary>The error <c>cok-throw</c> makes a part throw. A type of its own, because a failure is logged once per part and type: with a
@@ -208,6 +208,7 @@ public sealed class CokWorld
         Infant = new Infant(this);
         Carry = new InfantCarry(this);
         Danger = new InfantDanger(this);
+        Back = new WayBack(this);
         Enemies = new EnemyChoice(this);
         Leaving = new Leaving(this);
         Inheritance = new Inheritance(this);
@@ -221,6 +222,9 @@ public sealed class CokWorld
         Hunger = new InfantHunger(this);
         HungryLine = new HungryInfantLine(this);
         Looks = new LookQueue(this);
+        Stride = new Stride(this);
+        Body = new ChildBody(this);
+        Aging = new Aging(this);
         Notices = new Notices(this);
         KeptLooks = new KeptLooks(this);
         Importer = new Importer(this);
@@ -250,6 +254,7 @@ public sealed class CokWorld
         Keep.OnPass("the look for those who are gone for good", NpcChildren.PruneDaily);
         Keep.OnPass("the look for infants that are gone for good", Infant.LookForGone);
         Keep.OnPass("the look for women who left and are gone for good", Outside.LookForGone);
+        Keep.OnPass("the look for those who left and grow old", Aging.SeekLater);
 
         // The follow's final write comes before the genes are written and before the adult look (design/growth.md 3.7, step 2).
         Events.Maturing += Follow.Finish;
@@ -320,6 +325,9 @@ public sealed class CokWorld
     /// <summary>The flight of whoever carries an infant or is late in a pregnancy (design/childhood.md 4.12 m).</summary>
     public InfantDanger Danger { get; }
 
+    /// <summary>A child's way back to safety after a danger (design/childhood.md 4.12 p).</summary>
+    public WayBack Back { get; }
+
     /// <summary>Whom enemies go after when children and those with an infant run (design/childhood.md 4.12 o).</summary>
     public EnemyChoice Enemies { get; }
 
@@ -358,6 +366,15 @@ public sealed class CokWorld
 
     /// <summary>The look service (design/look.md 3.1): requests, the queue, the writes outside it.</summary>
     internal LookQueue Looks { get; }
+
+    /// <summary>A small child walks and runs only as fast as its legs carry it (design/look.md 3.12).</summary>
+    internal Stride Stride { get; }
+
+    /// <summary>The health, the blood and the ceiling of strength that a child's size gives it (design/growth.md 3.11).</summary>
+    internal ChildBody Body { get; }
+
+    /// <summary>The grown get older and die of age, when the player has switched it on (design/aging.md).</summary>
+    internal Aging Aging { get; }
 
     /// <summary>The messages of this step for the game's message line (design/interface.md 3.8).</summary>
     internal Notices Notices { get; }
@@ -645,6 +662,9 @@ public sealed class CokWorld
         // Who is threatened, since when and from where, and when each was given the last leg of the run.
         Danger.AddTo(ref hasher);
 
+        // Which children are to go back to safety, where to, and since when.
+        Back.AddTo(ref hasher);
+
         // The start families' part: whether they look in the next step, and since when each group has stayed the same.
         StartFamilies.AddTo(ref hasher);
 
@@ -706,6 +726,7 @@ public sealed class CokWorld
 
         // Its people can have the numbers of those of the world before.
         Host.Cradle.Rest();
+        Host.Stoop.Set([]);
         try
         {
             // First of all, before step 1 and before anything that returns, so that a suspended world gets its number too.
@@ -844,6 +865,7 @@ public sealed class CokWorld
         Infant.Ready();
         Carry.Ready();
         Danger.Ready();
+        Back.Ready();
         Enemies.Ready();
         HungryLine.Ready();
 
@@ -1022,9 +1044,26 @@ public sealed class CokWorld
         foreach (CommandCall call in calls) CommandTable.CarryOut(call, engine);
     }
 
+    /// <summary>
+    /// Whether a character is a child now, and the age in years it is shown at (<see cref="ChildrenApi"/>, for other mods; it only reads).
+    /// A character with an entry is a child until its phase is <see cref="Phase.Grown"/>: one that is grown and still in a child race is no
+    /// child. Its age is the carried infant's (0 to 3) or the one its look is drawn at (3 to 18).
+    /// <para>Choice: a character without an entry is a child when its race is a child race of the registry, with no age. That is a child of the
+    /// world the player has not met; no design line says what another mod is told about it. The other way, "only who has an entry", would
+    /// tell a mod that captures or pairs people that such a child is an adult.</para>
+    /// </summary>
+    public (bool Child, double? AgeYears) ChildAnswer(long? lasting, string? raceId)
+    {
+        if (lasting is long id && Children.TryGetValue(id, out Child? child))
+            return child.Phase == Phase.Grown ? default : (true, child.Phase == Phase.Infant ? Infant.Age(child, Clock.Day) : child.Model.Age);
+
+        return (raceId is { Length: > 0 } && Races.ByChildRace(raceId) is not null, null);
+    }
+
     /// <summary>Whether any table of the mod has this character.</summary>
     public bool Knows(long lasting) => Children.ContainsKey(lasting) || Women.ContainsKey(lasting) || Genes.ContainsKey(lasting)
         || Kept.ContainsKey(lasting) || Families.ContainsKey(lasting) || NpcGrown.ContainsKey(lasting) || Seen.Contains(lasting)
+        || Tables.Aged.ContainsKey(lasting)
         || People.Find(lasting) is not null;
 
     /// <summary>The name a text shows for a character (<see cref="PeopleRegistry.NameOf(long)"/>): the one it has in the world now,
@@ -1144,6 +1183,7 @@ public sealed class CokWorld
 
             // The bundle is drawn all the same, on the carrier's shoulder and with her arm as the game has them (design/look.md 3.11).
             Host.Cradle.Rest();
+            Host.Stoop.Set([]);
         }
 
         // 3b: content, in a suspended world too. Its noted commands first, in the order given; the hand-over's own step after them.
@@ -1166,6 +1206,7 @@ public sealed class CokWorld
                 world.Infant.Step();
                 world.Carry.Step();
                 world.Danger.Step();
+                world.Back.Step();
                 world.Enemies.Step();
                 world.Conception.Step();
                 world.Outside.Step();
@@ -1181,6 +1222,11 @@ public sealed class CokWorld
                 // this mod's step (design/look.md 3.11).
                 world.Host.Cradle.Step(world.InfantEngine, world.Infant.Bundled, world.Infant.Drawn);
                 world.Looks.Step();
+
+                // After the looks: a new one puts the engine's own swing of the legs back.
+                world.Stride.Step();
+                world.Aging.Step();
+                world.Body.Step();
             });
             Run(StepPart.Npc, static world => world.NpcChildren.Step());    // 6
         }
@@ -1299,6 +1345,7 @@ public sealed class CokWorld
         // Choice: a forgotten character is a new one for its start family too; the design's list of when it looks does not name the command.
         StartFamilies.LookAgain();
         NpcGrown.Remove(lasting);
+        Tables.Aged.Remove(lasting);
         Looks.Forget(lasting);
         Touch();
         Importer.Queue(id);

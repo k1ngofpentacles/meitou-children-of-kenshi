@@ -71,6 +71,9 @@ public interface IContentWorld
     /// <summary>Kills a character, at once.</summary>
     void Kill(CharacterId id);
 
+    /// <summary>Ends a life that nobody took: as <see cref="Kill"/>, and the death is charged to nobody.</summary>
+    void EndLife(CharacterId id);
+
     /// <summary>Orders a character of the player's to walk up to another and talk, for the next tick.</summary>
     void Talk(CharacterId talker, CharacterId target);
 
@@ -232,6 +235,13 @@ internal sealed class ContentWorld(Func<World?> current, PopulationData? data) :
         medical.Kill();
         TaskStart.Stand(world.Characters, slot);
         world.Characters.Next[slot].Velocity = Vector3.Zero;
+    }
+
+    /// <summary>The engine charges a death without a striker to whoever last beat the dead one down, however long ago (<c>CombatSystem.Died</c>), with its faction's anger.</summary>
+    public void EndLife(CharacterId id)
+    {
+        if (current() is { } world && world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold) cold.DefeatedBy = CharacterId.None;
+        Kill(id);
     }
 
     public void Talk(CharacterId talker, CharacterId target)

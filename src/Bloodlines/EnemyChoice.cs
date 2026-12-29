@@ -120,6 +120,14 @@ public sealed class EnemyChoice(CokWorld world)
         _ => false,
     };
 
+    /// <summary>Whether this faction is none of those who hunt, take or flay somebody of that race: a child can be safe among its people (4.12 p).</summary>
+    internal bool Spares(int faction, string? race) => MannerOf(faction) != Manner.Takes && !Hunts(faction, race);
+
+    /// <summary>Whether this faction goes after somebody of that race as after anyone, so that its people are a danger to a child wherever they are.</summary>
+    internal bool Hunts(int faction, string? race) => MakesNoDifference(MannerOf(faction), FolkOf(race));
+
+    private Manner MannerOf(int faction) => (uint)faction < (uint)_manners.Length ? _manners[faction] : Manner.Spares;
+
     // ---- the step ----------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>After <see cref="InfantDanger.Step"/>, which says who runs.</summary>
@@ -170,13 +178,18 @@ public sealed class EnemyChoice(CokWorld world)
         return true;
     }
 
-    private Folk FolkOf(string? race)
+    /// <summary>What a race counts as, by the game's own number of its voices.</summary>
+    internal Folk FolkOf(string? race)
     {
         if (race is null) return Folk.Other;
         if (_folk.TryGetValue(race, out Folk known)) return known;
 
         return _folk[race] = _data?.Db.Find(race)?.GetInt("sounds", 3) switch { 0 => Folk.Human, 1 => Folk.Shek, 2 => Folk.Hiver, _ => Folk.Other };
     }
+
+    /// <summary>Whose face the grown of a race have, for the looks of the old: the game's own number of the people's voices tells, as for <see cref="FolkOf"/>.
+    /// Choice: Hivers and peoples of other mods keep their faces; the shapes and the furrows were made on the heads of humans and Shek.</summary>
+    internal OldFace FaceOf(string race) => _data is null ? OldFace.Human : FolkOf(race) switch { Folk.Human => OldFace.Human, Folk.Shek => OldFace.Shek, _ => OldFace.None };
 
     private void Tell(string what, string? text, ref bool told)
     {

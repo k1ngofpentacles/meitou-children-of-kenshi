@@ -261,7 +261,7 @@ internal static class ChildLook
         // 6 and 7. Bone factors; the step of the painted chest, girls only; the navel has none. 9, the face skin
         // (design/faceskin.md 3.6), is computed with the rest of the look. 10, the hair by the drawn age, whatever set that age (V230 D 1).
         int chest = female ? (int)Math.Round(ChestMorph.Strength(q) * ChestSteps) : 0;
-        var side = new LookSide(BoneFactors.For(female, shek, q), chest, 0, grown is null ? FaceSkin.SideFor(c, q) : FaceSkin.SideFor(grown, day)) { Shek = chest > 0 && shek, Hair = AgeHair.At(q) };
+        var side = new LookSide(BoneFactors.For(female, shek, q), chest, 0, grown is null ? FaceSkin.SideFor(c, q) : FaceSkin.SideFor(grown, day)) { Shek = chest > 0 && shek, Hair = AgeHair.At(q), MuscleAge = grown is null && q < GrowthCurve.AdultAge && BoneFactors.Available ? (float)q : null };
         return new DrawnLook(q, floats, side, layers);
     }
 

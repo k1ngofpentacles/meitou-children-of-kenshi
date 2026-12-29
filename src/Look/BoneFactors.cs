@@ -34,6 +34,18 @@ internal static class BoneFactors
     /// </summary>
     internal const string BreastTie = "BreastTie";
 
+    /// <summary>The age a child's muscle is counted at, as it travels in the shape input beside the factors (design/growth.md 3.12). No factor.</summary>
+    internal const string MuscleAge = "MuscleAge";
+
+    /// <summary>What age has taken of an old person's muscle value, as it travels in the shape input (design/aging.md 11). No factor.</summary>
+    internal const string OldMuscle = "OldMuscle";
+
+    /// <summary>The input with a child's muscle counted against its age, or with what age took of an old one's, which the shapes of old age hold already; the same input for anybody else.</summary>
+    internal static CharacterShapeInput Muscled(CharacterShapeInput input) =>
+        input.Sliders.TryGetValue(Prefix + OldMuscle, out float taken) && float.IsFinite(taken) ? input with { Muscle = input.Muscle + taken } : input.Sliders.TryGetValue(Prefix + MuscleAge, out float age) && float.IsFinite(age) && float.IsFinite(input.Muscle)
+            ? input with { Muscle = (float)MuscleCap.Drawn(input.Female, age, input.Muscle) }
+            : input;
+
     /// <summary>The tie a girl of this age has with the move: by how much of the bust is still to come.</summary>
     internal static double TieAt(bool female, double age) => female ? ChestMorph.Strength(age) * 100 : 0;
 
@@ -171,18 +183,29 @@ internal static class BoneFactors
     /// it copied one.</summary>
     internal static bool CopyInto(LookSide? side, CharacterShapeInput input)
     {
-        if (side is null || side.Factors.Count == 0 || input.Sliders is not IDictionary<string, float> into || into.IsReadOnly)
+        if (side is null || (side.Factors.Count == 0 && side.MuscleAge is null && side.Old is null) || input.Sliders is not IDictionary<string, float> into || into.IsReadOnly)
             return false;
 
         try
         {
             foreach ((string name, float value) in side.Factors) into[Prefix + name] = value;
+            if (side.MuscleAge is { } age) into[Prefix + MuscleAge] = age;
+            if (side.Old is { } old)
+            {
+                // Worked out before the first is written, so that a throw leaves the engine's own.
+                var sliders = new List<(string Name, float Value)>();
+                OldLook.Shape(old, input.Female, input.Sliders, (name, value) => sliders.Add((name, value)));
+                foreach ((string name, float value) in sliders) into[name] = value;
+                if (old.Muscle > 0) into[Prefix + OldMuscle] = old.Muscle * 0.01f;
+            }
         }
         catch (Exception)
         {
             // The input is the engine's: a throw half-way must leave it as it was (design/look.md 5). No other hand writes the prefix.
             foreach (string name in Names) into.Remove(Prefix + name);
             into.Remove(Prefix + BreastTie);
+            into.Remove(Prefix + MuscleAge);
+            into.Remove(Prefix + OldMuscle);
             throw;
         }
 
@@ -504,6 +527,21 @@ internal static class BoneFactors
         private static bool Prepare() => _target is not null;
 
         private static MethodBase TargetMethod() => _target!;
+
+        /// <summary>Before the engine's sums: everything of theirs that muscle goes into then has the child's.</summary>
+        private static void Prefix(ref CharacterShapeInput input)
+        {
+            if (!_available || input is null) return;
+
+            try
+            {
+                input = Muscled(input);
+            }
+            catch (Exception e)
+            {
+                Fault("Compute", e);
+            }
+        }
 
         private static void Postfix(CharacterShapeInput input, CharacterShapeResult __result)
         {

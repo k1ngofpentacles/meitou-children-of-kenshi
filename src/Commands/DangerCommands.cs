@@ -26,6 +26,38 @@ internal static class DangerCommands
             "begins a fight of the game's own: a character, or the nearest living one of a record outside your squads, attacks somebody; for a test",
             CommandClass.T, Attack));
 
+        table.Add(new CommandSpec("cok-knock", "cok-knock <who> <seconds>", "knocks a character out for that long, by the game's own means; for a test", CommandClass.T, static call =>
+            {
+                if (call.Count != 2) call.Fail("usage: " + call.Spec?.Usage);
+                CommandTarget who = Here(call.WhoOfAll(0));
+                call.World.InfantEngine!.KnockOut(who.Id, (float)call.Number(1));
+                call.Line($"knock {who.Name.ReplaceLineEndings(" ")}: out");
+            })
+        {
+            StepOf = static _ => CommandStep.Step4,
+        });
+
+        table.Add(new CommandSpec("cok-haven", "cok-haven <child> [<town>]",
+            "says whether a child is safe in a town on its way back to safety, why not, and the house it would go into; without a town, all of them", CommandClass.R, static call =>
+            {
+                if (call.Count < 1) call.Fail("usage: " + call.Spec?.Usage);
+                CommandTarget who = Here(call.WhoOfAll(0));
+                string child = who.Name.ReplaceLineEndings(" ");
+                if (call.Count > 1) call.Line($"haven {child}: {call.World.Back.Towns.Tell(who.Id, call.Rest(1))}");
+                else foreach (string line in call.World.Back.Towns.TellAll(who.Id)) call.Line($"haven {child}: {line}");
+            }));
+
+        table.Add(new CommandSpec("cok-standing", "cok-standing <child> rank|wanted <faction id> <n>",
+            "sets your rank with a faction, or a price on a child's head with it (0: none); for a test", CommandClass.T, static call =>
+            {
+                if (call.Count != 4 || call.Word(1) is not ("rank" or "wanted")) call.Fail("usage: " + call.Spec?.Usage);
+                CommandTarget who = Here(call.WhoOfAll(0));
+                call.Line($"standing {who.Name.ReplaceLineEndings(" ")}: {call.World.Back.Towns.Stand(who.Id, call.Word(1), call.Word(2), (int)call.Number(3))}");
+            })
+        {
+            StepOf = static _ => CommandStep.Step4,
+        });
+
         table.Add(new CommandSpec("cok-hunters", "cok-hunters <whom>",
             "says how many outside your squads know of a character as an enemy and mean to attack on sight, and how near the nearest of those is", CommandClass.R, static call =>
             {

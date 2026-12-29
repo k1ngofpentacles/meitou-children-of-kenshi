@@ -41,6 +41,7 @@ public static class StateDump
         if (tables.Seen.Contains(lasting)) Line(o, "seen.lasting", Lasting(lasting));
         if (tables.Families.TryGetValue(lasting, out FamilyMarks? marks)) FamilyLines(o, marks);
         if (tables.Kept.TryGetValue(lasting, out KeptLook? kept)) KeptLines(o, kept);
+        if (tables.Aged.TryGetValue(lasting, out Aged? aged)) AgedLines(o, aged);
         return o;
     }
 
@@ -291,6 +292,27 @@ public static class StateDump
         FaceSkin(o, T, k);
         Line(o, T + "takenDay", Number(k.TakenDay));
         TailLine(o, T, k.Tail);
+    }
+
+    private static void AgedLines(List<string> o, Aged a)
+    {
+        const string T = "aged.";
+        Line(o, T + "lasting", Lasting(a.Lasting));
+        Line(o, T + "years", Number(a.Years));
+        Line(o, T + "body", Number(a.Body));
+        Line(o, T + "heart", Number(a.Heart));
+        Line(o, T + "thinned", Number(a.Thinned));
+        Line(o, T + "inForce", Flag(a.InForce));
+        Line(o, T + "full", Map(a.Full));
+        Line(o, T + "bestAge", Map(a.BestAge));
+        Line(o, T + "low", Map(a.Low));
+        Line(o, T + "cause", a.Cause.ToString());
+        Line(o, T + "away", Flag(a.Away));
+        Line(o, T + "now", Map(a.Now));
+        Line(o, T + "pace", Number(a.Pace));
+        Line(o, T + "legLost", Flag(a.LegLost));
+        Line(o, T + "race", Text(a.Race));
+        TailLine(o, T, a.Tail);
     }
 
     private static void FaceSkin(List<string> o, string at, ISkinState skin)

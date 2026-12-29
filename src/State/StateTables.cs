@@ -41,6 +41,12 @@ public sealed class StateTables
     /// design saves it in the section npc and does not say which object holds it.</summary>
     public double? PausedDay { get; set; }
 
+    /// <summary>The grown people of the player's that have aged (design/aging.md 8).</summary>
+    public Dictionary<long, Aged> Aged { get; } = [];
+
+    /// <summary>The day up to which they have aged; null while the setting is off, so that no time without it counts.</summary>
+    public double? AgedTo { get; set; }
+
     /// <summary>Bytes after the fields of the one record of <c>npc</c>.</summary>
     public byte[] NpcTail { get; set; } = [];
 

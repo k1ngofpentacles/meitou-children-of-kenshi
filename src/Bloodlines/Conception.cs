@@ -331,6 +331,7 @@ public sealed class Conception(CokWorld world)
 
         string? closed = woman.CooldownEnd is { } end && now < end ? "cooldown"                                              // 6
             : woman.ChildCount >= settings.MaxChildren ? "the most children"                                                 // 7
+            : world.Aging.ChildBearing(woman.Lasting) <= 0 ? "past childbearing age"
             : !window.Open ? "window closed"                                                                                 // 8
             : null;
         if (closed is not null)
@@ -585,7 +586,7 @@ public sealed class Conception(CokWorld world)
             // Set first: the hour is used up also when the conception fails with an error.
             session.Rolled = h;
             world.Touch();
-            double chance = ConceptionMath.HourChance(world.Settings.HourlyChance, h);
+            double chance = ConceptionMath.HourChance(world.Settings.HourlyChance, h) * world.Aging.ChildBearing(woman.Lasting);
             double roll = world.Dice.Draw(woman.Lasting, DrawKind.Conception, session.FirstHour + h);
             if (!_drawTold)
             {

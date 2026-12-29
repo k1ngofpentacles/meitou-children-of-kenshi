@@ -56,6 +56,10 @@ public interface ICommandWorld
 
     CommandTarget? Find(CharacterId id);
 
+    /// <summary>What another mod is told about a character through <see cref="ChildrenApi"/>, asked the way another mod asks: the type and
+    /// its members found by name. Null where there is no game to ask in.</summary>
+    (bool Child, double? AgeYears)? AskAsAnotherMod(CharacterId id) => null;
+
     /// <summary>The character in the world with this lasting id, dead or alive.</summary>
     CommandTarget? FindLasting(long lasting);
 

@@ -83,12 +83,18 @@ public sealed class CokHost(string modId, string version, RngPurpose purpose, Ac
     /// <summary>The hold of a carried infant (design/look.md 3.11): the pose modifier, put in by <c>Mod.Initialize</c>, and what the step tells it.</summary>
     internal Cradle Cradle => field ??= new Cradle(Log);
 
+    /// <summary>The bearing of the old: one object for the run of the game, as the cradle.</summary>
+    internal Stoop Stoop => field ??= new Stoop();
+
     /// <summary>Why nobody runs from enemies by the mod's own goal (design/childhood.md 4.12 m 7); null when they do. The goal's number is claimed once
     /// for the run of the game, in <c>Mod.Initialize</c>; until then, and without a game, it is not bound.</summary>
     public string? FlightOff { get; set; } = "not claimed";
 
     /// <summary>The same for the goal by which the father of the child stays with her (point 6 there).</summary>
     public string? GuardOff { get; set; } = "not claimed";
+
+    /// <summary>Why no child goes back to safety after a danger; null: it does (design/childhood.md 4.12 p).</summary>
+    public string? ReturnOff { get; set; } = "not claimed";
 
     /// <summary>The races and families of the last load that succeeded; empty before the first, and without a loader.</summary>
     public RaceRegistry Races => Registry?.Current ?? RaceRegistry.Empty;

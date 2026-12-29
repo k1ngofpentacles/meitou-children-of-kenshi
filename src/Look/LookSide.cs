@@ -8,8 +8,9 @@ namespace MeitouChildrenOfKenshi;
 /// a "(Swap)" head and has no skin state (V114), B for a boy; Beard: G, 0 for a girl; GrownEye: the number of the grown eye
 /// (V90), 0 on a usual line and at stage 0. It is taken as stored: whoever reads it counts a number that does not fit the head's
 /// sex and colour as 0 (<see cref="FaceCurves.LineOf"/>). Crease: the step at which the creases of a grown face are taken off (V238,
-/// <see cref="FaceCurves.CreaseStepAt"/>), 0 for none.</summary>
-internal readonly record struct SkinSide(byte Brow, byte Beard, byte Pattern, byte Step, byte GrownEye = 0, byte Crease = 0);
+/// <see cref="FaceCurves.CreaseStepAt"/>), 0 for none. Wear: how worn the skin of an old face is (<see cref="OldLook.WearOf"/>), 0 for none, on the kind of head
+/// that Worn names.</summary>
+internal readonly record struct SkinSide(byte Brow, byte Beard, byte Pattern, byte Step, byte GrownEye = 0, byte Crease = 0, byte Wear = 0, CreaseFace Worn = default);
 
 /// <summary>
 /// What the mod draws on a character beside its record (design/look.md 2.3): the bone factors, the steps of the painted chest and
@@ -29,16 +30,23 @@ internal sealed record LookSide(IReadOnlyDictionary<string, float> Factors, int 
     /// maps follow, the one the marks of her trunk's move follow too.</summary>
     internal bool Shek { get; init; }
 
+    /// <summary>The age a child's muscle is counted at (<see cref="MuscleCap.Drawn"/>); null for anybody else, whose muscle is the engine's.
+    /// Nothing is drawn by it alone, so a side with it and nothing else is still an empty one.</summary>
+    internal float? MuscleAge { get; init; }
+
+    /// <summary>How old a grown person is drawn (<see cref="OldLook"/>); null for everybody who does not age.</summary>
+    internal OldSide? Old { get; init; }
+
     /// <summary>"An empty side": no factors, both steps 0, no skin, its own hair.</summary>
     internal static LookSide Empty { get; } = new(new Dictionary<string, float>(StringComparer.Ordinal), 0, 0, null);
 
-    internal bool IsEmpty => Factors.Count == 0 && ChestStep == 0 && NavelStep == 0 && Skin is null && Hair is null && !EyesClosed;
+    internal bool IsEmpty => Factors.Count == 0 && ChestStep == 0 && NavelStep == 0 && Skin is null && Hair is null && !EyesClosed && Old is null;
 
     /// <summary>Equal by content, factors bit for bit. The compiler's record equality compares the table by reference
     /// (design/look.md 2.4) and must not be used.</summary>
     internal bool SameAs(LookSide? other)
     {
-        if (other is null || ChestStep != other.ChestStep || NavelStep != other.NavelStep || Shek != other.Shek || Hair != other.Hair || EyesClosed != other.EyesClosed || !Nullable.Equals(Skin, other.Skin)
+        if (other is null || ChestStep != other.ChestStep || NavelStep != other.NavelStep || Shek != other.Shek || Hair != other.Hair || MuscleAge != other.MuscleAge || EyesClosed != other.EyesClosed || Old != other.Old || !Nullable.Equals(Skin, other.Skin)
             || Factors.Count != other.Factors.Count)
             return false;
 

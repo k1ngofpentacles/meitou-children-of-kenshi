@@ -115,6 +115,31 @@ internal static class HipCarry
         /// Choice: up to 1.3 on a still broader one; further the child's upper arm would rise beside its head and its shoulder lose its shape.</summary>
         internal float Strong(Build build) => Math.Clamp(Vector3.Dot(StrongBy, new Vector3(build.UpperArm, build[Clavicle].X, build[Spine2].Z) - Vector3.One), 0, 1.3f);
 
+        /// <summary>The places on a carrier who is very broad as well. No point of the back is in the child's reach there: its arm went straight through the
+        /// muscle. It lies over the shoulder still, a woman's about level, a man's rising by some 30 degrees, and the hand rests on the shoulder.</summary>
+        internal required Pin BroadElbow { get; init; }
+
+        internal required Pin BroadHand { get; init; }
+
+        /// <summary>By how much the same three sizes count for these.</summary>
+        internal required Vector3 BroadBy { get; init; }
+
+        /// <summary>And what they have to come to before anything goes over: more than on any body the look was approved on.</summary>
+        internal required float BroadFrom { get; init; }
+
+        /// <summary>How far out of the skin the way there leads halfway, for the elbow and for the hand: the straight way from the back to the shoulder goes through the muscle.</summary>
+        internal required Vector2 BroadOver { get; init; }
+
+        /// <summary>How far elbow and hand go on from there to the places on a very broad carrier, 0 to 1.</summary>
+        internal float Broad(Build build) => Math.Clamp(Vector3.Dot(BroadBy, new Vector3(build.UpperArm, build[Clavicle].X, build[Spine2].Z) - Vector3.One) - BroadFrom, 0, 1);
+
+        /// <summary>The places of the right hand and the right elbow beyond the bench's own, each with how far they go over to it, one after the other.</summary>
+        internal (Pin Hand, Pin Elbow, float Share, Vector2 Over)[] RightGoesTo(Build build)
+        {
+            float strong = Strong(build), broad = Broad(build);
+            return broad > 0 ? [(StrongHand, StrongElbow, strong, default), (BroadHand, BroadElbow, broad, BroadOver)] : strong > 0 ? [(StrongHand, StrongElbow, strong, default)] : [];
+        }
+
         /// <summary>How it sits, seen from the axes it rides in: its face to the carrier's side, its trunk leaning in.</summary>
         internal Quaternion Seated => Hold2.Facing(Vector3.Normalize(new Vector3(-MathF.Sin(Hold2.Radians(Lean)), MathF.Cos(Hold2.Radians(Lean)), 0)),
             Vector3.Normalize(new Vector3(-MathF.Cos(Hold2.Radians(Yaw)), 0, MathF.Sin(Hold2.Radians(Yaw)))));
@@ -161,6 +186,11 @@ internal static class HipCarry
         StrongBy = new(1.0112f, 2.2247f, 0.3742f),
         StrongElbow = new(-0.224f, 0f, -0.224f, [new(Arm, 0.673f, new(0.1343f, -0.4051f, -0.4538f), new(-0.2856f, -0.0315f, -0.9578f)), new(Clavicle, 0.272f, new(2.5558f, -0.1195f, -0.5937f), new(0.433f, 0.104f, -0.8954f)), new(Spine2, 0.054f, new(2.453f, 2.5175f, -0.4952f), new(0.4171f, 0.156f, -0.8954f))]),
         StrongHand = new(-0.1021f, 0.05f, -0.1021f, [new(Spine2, 0.845f, new(1.7193f, 2.0353f, -0.8641f), new(0.4671f, -0.362f, -0.8067f), new(-0.8718f, -0.3406f, -0.352f), new(-0.4671f, 0.362f, 0.8067f)), new(Clavicle, 0.108f, new(1.7368f, -0.4508f, -1.0684f), new(0.4195f, -0.4162f, -0.8067f), new(-0.9068f, -0.2319f, -0.352f), new(-0.4195f, 0.4162f, 0.8067f)), new(Arm, 0.046f, new(-0.6882f, -0.2547f, -0.2348f), new(-0.428f, -0.4974f, -0.7546f), new(-0.9036f, 0.2188f, 0.3683f), new(0.428f, 0.4974f, 0.7546f))]),
+        BroadBy = new(1.1246f, 0.1875f, 0.9158f),
+        BroadFrom = 0.9759f,
+        BroadOver = new(0.6349f, 0.2426f),
+        BroadElbow = new(-0.224f, 0f, -0.224f, [new(Arm, 0.711f, new(0.487f, -0.9026f, -0.0288f), new(0.9909f, -0.0719f, -0.1134f)), new(Clavicle, 0.289f, new(2.606f, -0.3878f, 0.1173f), new(0.7282f, 0.2945f, 0.6188f))]),
+        BroadHand = new(-0.1021f, 0.05f, -0.1021f, [new(Arm, 0.537f, new(-0.0124f, -0.3529f, -0.3345f), new(0.254f, 0.4474f, -0.8575f), new(-0.9466f, 0.297f, -0.1254f), new(-0.254f, -0.4474f, 0.8575f)), new(Clavicle, 0.424f, new(2.4798f, -0.2618f, -0.6021f), new(0.706f, 0.4605f, -0.5381f), new(-0.5693f, -0.0829f, -0.8179f), new(-0.706f, -0.4605f, 0.5381f)), new(Spine2, 0.039f, new(2.9727f, 2.4192f, -0.5937f), new(0.6446f, 0.5431f, -0.5381f), new(-0.555f, -0.1517f, -0.8179f), new(-0.6446f, -0.5431f, 0.5381f))]),
     };
     internal static readonly Child WomanTwo = new()
     {
@@ -194,6 +224,11 @@ internal static class HipCarry
         StrongBy = new(1.0112f, 2.2247f, 0.3742f),
         StrongElbow = new(-0.4498f, 0f, -0.4498f, [new(Arm, 0.685f, new(-0.1329f, -0.3835f, -0.6164f), new(-0.5435f, -0.2504f, -0.8012f)), new(Clavicle, 0.267f, new(2.508f, -0.2406f, -0.8578f), new(0.3191f, -0.2804f, -0.9053f)), new(Spine2, 0.048f, new(2.4259f, 2.3926f, -0.7491f), new(0.3509f, -0.2394f, -0.9053f))]),
         StrongHand = new(-0.1041f, 0.05f, -0.1041f, [new(Spine2, 0.848f, new(1.4356f, 1.6896f, -0.8782f), new(0.341f, -0.316f, -0.8853f), new(-0.8976f, -0.3892f, -0.2068f), new(-0.341f, 0.316f, 0.8853f)), new(Clavicle, 0.107f, new(1.4045f, -0.7152f, -1.0835f), new(0.2999f, -0.3552f, -0.8853f), new(-0.9384f, -0.2769f, -0.2068f), new(-0.2999f, 0.3552f, 0.8853f)), new(Arm, 0.044f, new(-0.9563f, -0.3696f, -0.0159f), new(-0.5669f, -0.3153f, -0.7611f), new(-0.8184f, 0.1102f, 0.564f), new(0.5669f, 0.3153f, 0.7611f))]),
+        BroadBy = new(0.7887f, 0.7432f, 0.5208f),
+        BroadFrom = 0.7545f,
+        BroadOver = new(0.138f, 0.1507f),
+        BroadElbow = new(-0.4498f, 0f, -0.4498f, [new(Arm, 0.575f, new(0.4651f, -0.344f, -0.2619f), new(0.7855f, 0.4625f, -0.4112f)), new(Clavicle, 0.425f, new(2.6754f, -0.0479f, -0.1714f), new(0.76f, 0.6353f, 0.1372f))]),
+        BroadHand = new(-0.1041f, 0.05f, -0.1041f, [new(Clavicle, 0.457f, new(2.11f, -0.2454f, -0.8842f), new(0.3542f, 0.1712f, -0.9194f), new(-0.885f, -0.2562f, -0.3887f), new(-0.3542f, -0.1712f, 0.9194f)), new(Arm, 0.429f, new(-0.4092f, -0.0128f, -0.2563f), new(-0.3721f, 0.4593f, -0.8066f), new(-0.9096f, -0.0074f, 0.4154f), new(0.3721f, -0.4593f, 0.8066f)), new(Spine2, 0.114f, new(2.542f, 2.378f, -0.8828f), new(0.3307f, 0.2131f, -0.9194f), new(-0.8472f, -0.3622f, -0.3887f), new(-0.3307f, -0.2131f, 0.9194f))]),
     };
     internal static readonly Child ManOne = new()
     {
@@ -227,6 +262,11 @@ internal static class HipCarry
         StrongBy = new(1.0876f, 1.582f, 1.1865f),
         StrongElbow = new(-0.102f, 0f, -0.102f, [new(Arm, 0.683f, new(0.1071f, 0.1787f, -0.5486f), new(-0.3958f, -0.0193f, -0.9181f)), new(Clavicle, 0.225f, new(2.1028f, 0.5037f, -0.7649f), new(0.3324f, 0.1563f, -0.9301f)), new(Spine2, 0.092f, new(2.4865f, 3.0797f, -0.3648f), new(0.3108f, 0.1957f, -0.9301f))]),
         StrongHand = new(-0.1077f, 0.05f, -0.1077f, [new(Spine2, 0.855f, new(1.8468f, 2.2006f, -0.8681f), new(0.0979f, -0.0333f, -0.9946f), new(-0.8013f, -0.5953f, -0.0589f), new(-0.0979f, 0.0333f, 0.9946f)), new(Arm, 0.095f, new(-0.5892f, 0.0693f, -0.3469f), new(-0.6647f, -0.0317f, -0.7464f), new(-0.743f, 0.1329f, 0.656f), new(0.6647f, 0.0317f, 0.7464f)), new(Clavicle, 0.05f, new(1.454f, -0.1694f, -1.1956f), new(0.0931f, -0.045f, -0.9946f), new(-0.8679f, -0.4933f, -0.0589f), new(-0.0931f, 0.045f, 0.9946f))]),
+        BroadBy = new(0.1085f, 0.5408f, 2.2376f),
+        BroadFrom = 0.427f,
+        BroadOver = new(0.4468f, 0.3144f),
+        BroadElbow = new(-0.102f, 0f, -0.102f, [new(Arm, 0.781f, new(0.5314f, -0.3181f, 0.1302f), new(0.884f, 0.4672f, 0.0166f)), new(Clavicle, 0.219f, new(2.4293f, 0.0962f, 0.1806f), new(0.3889f, 0.8259f, 0.4081f))]),
+        BroadHand = new(-0.1077f, 0.05f, -0.1077f, [new(Clavicle, 0.497f, new(1.9154f, 0.372f, -0.2125f), new(0.2445f, 0.9605f, 0.133f), new(-0.77f, 0.2757f, -0.5753f), new(-0.2445f, -0.9605f, -0.133f)), new(Arm, 0.486f, new(0.1209f, 0.5192f, 0.2339f), new(0.6813f, 0.7304f, -0.0483f), new(-0.7068f, 0.6735f, 0.2164f), new(-0.6813f, -0.7304f, 0.0483f)), new(Spine2, 0.017f, new(2.358f, 3.0626f, 0.1019f), new(0.1256f, 0.9831f, 0.133f), new(-0.7979f, 0.1798f, -0.5753f), new(-0.1256f, -0.9831f, -0.133f))]),
     };
     internal static readonly Child ManTwo = new()
     {
@@ -260,6 +300,11 @@ internal static class HipCarry
         StrongBy = new(1.0876f, 1.582f, 1.1865f),
         StrongElbow = new(-0.0921f, 0f, -0.0921f, [new(Arm, 0.806f, new(0.0609f, -0.065f, -0.6859f), new(-0.4603f, -0.4025f, -0.7913f)), new(Clavicle, 0.153f, new(2.4143f, 0.3499f, -0.8898f), new(0.5346f, -0.2687f, -0.8013f)), new(Spine2, 0.041f, new(2.8545f, 2.9545f, -0.5151f), new(0.5633f, -0.2015f, -0.8013f))]),
         StrongHand = new(-0.0977f, 0.05f, -0.0977f, [new(Spine2, 1f, new(2.14f, 1.6741f, -0.6523f), new(0.1996f, -0.4244f, -0.8832f), new(-0.752f, -0.6442f, 0.1396f), new(-0.1996f, 0.4244f, 0.8832f))]),
+        BroadBy = new(1.9615f, 1.5321f, 2.3768f),
+        BroadFrom = 2.5394f,
+        BroadOver = new(0.0002f, 0.0187f),
+        BroadElbow = new(-0.0921f, 0f, -0.0921f, [new(Arm, 0.781f, new(0.4522f, 0.2368f, -0.0281f), new(0.8838f, 0.4676f, 0.0163f)), new(Clavicle, 0.219f, new(2.4442f, 0.3759f, -0.1228f), new(0.3881f, 0.8241f, 0.4126f))]),
+        BroadHand = new(-0.0977f, 0.05f, -0.0977f, [new(Arm, 0.459f, new(-0.2325f, 0.2856f, -0.305f), new(-0.3237f, 0.5903f, -0.7394f), new(-0.9071f, -0.4159f, 0.065f), new(0.3237f, -0.5903f, 0.7394f)), new(Clavicle, 0.439f, new(2.2886f, -0.0607f, -0.8568f), new(0.2901f, 0.2927f, -0.9111f), new(-0.4769f, -0.7812f, -0.4028f), new(-0.2901f, -0.2927f, 0.9111f)), new(Spine2, 0.102f, new(2.8494f, 2.5695f, -0.5588f), new(0.2523f, 0.3259f, -0.9111f), new(-0.3782f, -0.8335f, -0.4028f), new(-0.2523f, -0.3259f, 0.9111f))]),
     };
     // </numbers>
 
@@ -476,7 +521,7 @@ internal static class HipCarry
         Bring("Bip01 R Thigh", () => Joint("Bip01 R Calf"), child.RightKnee);
         Quaternion swung = pose.Bone(Bones[Spine2]) is int chest ? Quaternion.Normalize(own * Hold2.Rest(pose, chest) * Quaternion.Conjugate(trunk)) : Quaternion.Identity;
         Hold("L", -1, child.LeftReach, child.LeftHand, child.LeftElbow, Vector3.Transform(child.LeftElbowSide, swung));
-        Hold("R", 1, child.RightReach, child.RightHand, child.RightElbow, null, child.StrongHand, child.StrongElbow, child.Strong(build));
+        Hold("R", 1, child.RightReach, child.RightHand, child.RightElbow, null, child.RightGoesTo(build));
 
         void Set(string name, Quaternion turn)
         {
@@ -512,13 +557,19 @@ internal static class HipCarry
 
         // And of the carrier. How far the child's point is from the skin is a real length and does not go with the carrier's size.
         Vector3 Hers(int bone, Vector3 way) => Vector3.Transform(Vector3.Transform(way, her.Turn[bone]), into);
-        (Vector3 At, Vector3 Out) Place(Pin pin, float further, Pin? strong = null, float share = 0)
+        (Vector3 At, Vector3 Out) Place(Pin pin, float further, IEnumerable<(Pin Pin, float Share, float Over)>? then = null)
         {
-            if (strong is not null && share > 0)
+            if (then is not null)
             {
                 (Vector3 one, Vector3 up) = Place(pin, further);
-                (Vector3 two, Vector3 away) = Place(strong, further);
-                return (Vector3.Lerp(one, two, share), Vector3.Normalize(Vector3.Lerp(up, away, share)));
+                foreach ((Pin next, float share, float over) in then)
+                {
+                    (Vector3 two, Vector3 away) = Place(next, further);
+                    (one, up) = (Vector3.Lerp(one, two, share), Vector3.Normalize(Vector3.Lerp(up, away, share)));
+                    if (over > 0) one += up * (4 * share * (1 - share) * over);
+                }
+
+                return (one, up);
             }
 
             Vector3 at = Vector3.Zero, off = Vector3.Zero;
@@ -533,9 +584,9 @@ internal static class HipCarry
         }
 
         // Where a point has to go: to its place as near as the pin asks, and out of the skin as far as it asks.
-        Vector3 Goal(Vector3 point, Pin pin, float further = 0, Pin? strong = null, float share = 0)
+        Vector3 Goal(Vector3 point, Pin pin, float further = 0, IEnumerable<(Pin Pin, float Share, float Over)>? then = null)
         {
-            (Vector3 place, Vector3 off) = Place(pin, further, strong, share);
+            (Vector3 place, Vector3 off) = Place(pin, further, then);
             Vector3 way = place - point;
             float far = way.Length();
             Vector3 goal = far > pin.Loose ? place - way / far * pin.Loose : point;
@@ -555,12 +606,12 @@ internal static class HipCarry
 
         // Each bone is swung the shortest way from where it points at rest, or its shoulder, which has no twist bone, would collapse. The left elbow keeps to
         // the side it has as the child sits; the right one has a place of its own, or the arm would not stay over the carrier's shoulder.
-        void Hold(string side, int palmX, Vector3 reach, Pin at, Pin elbows, Vector3? elbowSide, Pin? strongAt = null, Pin? strongElbows = null, float strong = 0)
+        void Hold(string side, int palmX, Vector3 reach, Pin at, Pin elbows, Vector3? elbowSide, params (Pin Hand, Pin Elbow, float Share, Vector2 Over)[] then)
         {
             if (pose.Bone($"Bip01 {side} UpperArm") is not int upper || pose.Bone($"Bip01 {side} Forearm") is not int fore || pose.Bone($"Bip01 {side} Hand") is not int hand) return;
 
-            Vector3 above = AtRest(upper, fore), below = AtRest(fore, hand), shoulder = From(upper), goal = Goal(shoulder + Vector3.Transform(reach, swung), at, clothes, strongAt, strong);
-            (Vector3 place, Vector3 off) = Place(elbows, 0, strongElbows, strong);
+            Vector3 above = AtRest(upper, fore), below = AtRest(fore, hand), shoulder = From(upper), goal = Goal(shoulder + Vector3.Transform(reach, swung), at, clothes, then.Select(static one => (one.Hand, one.Share, one.Over.Y)));
+            (Vector3 place, Vector3 off) = Place(elbows, 0, then.Select(static one => (one.Elbow, one.Share, one.Over.X)));
             Vector3 elbow = default, wrist = default;
             foreach (float aside in Aside)
             {
@@ -570,8 +621,9 @@ internal static class HipCarry
 
             Quaternion upperTurn = Swing(above, elbow - shoulder), foreTurn = Quaternion.Normalize(Swing(Vector3.Transform(below, upperTurn), wrist - elbow) * upperTurn);
             Vector3 way = Vector3.Zero, palm = Vector3.Zero;
-            foreach ((Pin pin, float share) in new[] { (at, 1 - strong), (strongAt ?? at, strong) })
+            foreach ((Pin pin, float share) in then.Select(static one => (one.Hand, one.Share)).Prepend((at, 1)))
             {
+                (way, palm) = (way * (1 - share), palm * (1 - share));
                 foreach (Spot spot in pin.On)
                 {
                     way += share * spot.Share * Hers(spot.Bone, spot.Way);

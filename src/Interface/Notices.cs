@@ -71,6 +71,9 @@ internal sealed class Notices
     /// <summary>The mother is <c>{1}</c>, the infant <c>{2}</c>.</summary>
     internal const string InfantDead = "{2}, the child of {1}, is dead.";
 
+    /// <summary>A death of old age (answer 504): the name, the whole years and the cause, which is a message of its own.</summary>
+    internal const string OldAge = "{1} has died at the age of {2}: {3}.";
+
     internal const string NoRoomSoon = "{1} is due in {2} days, and your faction has no room for the child. Without room it will be lost.";
 
     internal const string NoRoomNow = "{1} is due, and your faction has no room for the child. Without room it will be lost.";
@@ -187,7 +190,7 @@ internal sealed class Notices
         NoticeKind.Joined => settings.EventNotices && settings.NoticeJoined,
         NoticeKind.InfantDied => settings.EventNotices && settings.NoticeInfantDied,
         NoticeKind.Released => settings.EventNotices && settings.NoticeReleased,
-        NoticeKind.Problem or NoticeKind.Story or NoticeKind.Suspended or NoticeKind.OwnSquad => true,
+        NoticeKind.DiedOfAge or NoticeKind.Problem or NoticeKind.Story or NoticeKind.Suspended or NoticeKind.OwnSquad => true,
 
         // Loud, so that whoever adds a kind cannot forget its switch.
         _ => throw new InvalidOperationException($"the notice {kind} has no rule for its switch"),
@@ -247,6 +250,15 @@ internal sealed class Notices
     /// <summary>One whose mother is not on record has the game's own line alone.</summary>
     public bool InfantDied(long infant) =>
         MotherOf(infant) is { } mother && _world.People.NameOf(mother) is { Length: > 0 } hers && Add(NoticeKind.InfantDied, InfantDead, hers, _world.NameOf(infant));
+
+    /// <summary>Always shown: a person of the player's is gone, and the game's own line names no cause.</summary>
+    public bool DiedOfAge(string name, Aged person)
+    {
+        string years = Whole(person.Years), cause = PanelRows.CauseText(person.Cause);
+        return Collect(NoticeKind.DiedOfAge, Loc.Format(OldAge, name, years, cause), _world.Host.Tr(OldAge, [name, years, _world.Host.Tr(cause, [])]));
+    }
+
+    private static string Whole(double years) => Math.Floor(years).ToString("F0", CultureInfo.InvariantCulture);
 
     private Person? MotherOf(long child) => _world.People.Find(child)?.Mother is { } mother ? _world.People.Find(mother) : null;
 

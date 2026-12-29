@@ -9,6 +9,9 @@ internal enum CreaseFace
     ShekBoy,
 }
 
+/// <summary>Where the eyes, the mouth and the nose of a head are on its sheet of 1024, each with its half axes.</summary>
+internal sealed record FacePlaces((double X, double Y) Left, (double X, double Y) Right, (double Rx, double Ry) Eye, (double X, double Y, double Rx, double Ry) Lips, (double X, double Y, double Rx, double Ry) Nose);
+
 /// <summary>
 /// A child's face without the creases of a grown one (V238 of research/decisions-sitting-carried-baby-2026-12-26.md; the numbers are those of
 /// research/baby-2026-12-26/crease.py, which counts where a text differs): inside the places of the creases the paint is replaced by the skin
@@ -71,6 +74,13 @@ internal static class Creases
             [new(504, 768, 66, 46, 0.7), new(504, 808, 50, 16, 0.8), new(420, 842, 32, 26), new(504, 880, 90, 28), new(436, 806, 34, 44)],
             null, (384, 780), new(504, 720, 300, 320), 0.85f),
     ];
+
+    /// <summary>The places of a kind of head, for the furrows of the old (<see cref="Wear"/>): the game's grown heads have the child heads' places, as both lie on the same mesh.</summary>
+    internal static FacePlaces PlacesOf(CreaseFace face)
+    {
+        Places z = Heads[(int)face];
+        return new FacePlaces(z.Left, z.Right, z.Eye, (z.Lips.X, z.Lips.Y, z.Lips.Rx, z.Lips.Ry), (z.Nose.X, z.Nose.Y, z.Nose.Rx, z.Nose.Ry));
+    }
 
     /// <summary>The part of a sheet that is worked on: whatever a blur can reach from a place.</summary>
     private readonly record struct Window(int X, int Y, int Width, int Height, int Sheet)

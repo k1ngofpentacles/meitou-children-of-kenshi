@@ -51,6 +51,18 @@ internal static class PanelRows
     internal const string RaceUnknown = "Race:  N/A";
     internal const string Female = "Sex:  Female";
     internal const string Male = "Sex:  Male";
+    // Who ages (design/aging.md 9): the whole years, and for who died of age the cause, one of the seven below.
+    internal const string FemaleAged = "Sex:  Female   Age:  {1}";
+    internal const string MaleAged = "Sex:  Male   Age:  {1}";
+    internal const string FemaleDied = "Sex:  Female   Died at {1}: {2}";
+    internal const string MaleDied = "Sex:  Male   Died at {1}: {2}";
+    internal const string CauseAsleep = "in their sleep";
+    internal const string CauseHeart = "heart failure";
+    internal const string CauseStroke = "a stroke";
+    internal const string CausePneumonia = "pneumonia";
+    internal const string CauseFrailty = "frailty";
+    internal const string CauseFall = "a fall";
+    internal const string CauseClot = "a blood clot in the lung";
     internal const string Parents = "Father: {1}   Mother: {2}";
     internal const string ParentsUnknown = "Parents Unknown";
     internal const string Unknown = "Unknown";
@@ -58,6 +70,7 @@ internal static class PanelRows
     internal const string ClosedPregnant = "Fertility:  CLOSED (pregnant)";
     internal const string ClosedCooldown = "Fertility:  CLOSED (Cooldown: {1} days)";
     internal const string ClosedMaximum = "Fertility:  CLOSED (maximum children)";
+    internal const string ClosedAge = "Fertility:  CLOSED (past childbearing age)";
     internal const string NotSeenYet = "Fertility:  N/A (not seen by Bloodlines yet)";
     internal const string OpenAlways = "Fertility:  OPEN (always)";
     internal const string Open = "Fertility:  OPEN (closes in {1} days)";
@@ -117,6 +130,9 @@ internal static class PanelRows
     internal const string ChildAndFather = "-  {1}  (father: {2})";
     internal const string ChildAndMother = "-  {1}  (mother: {2})";
     internal const string Dead = "(dead)";
+    internal const string DeadOfAge = "(died at {1}: {2})";
+    internal const string FatherDied = "Father {1} died at {2}: {3}";
+    internal const string MotherDied = "Mother {1} died at {2}: {3}";
     internal const string Away = "(away)";
     internal const string StillMissing = "-  {1}  (still missing)";
     internal const string NoneFound = "-  none found among your characters";
@@ -185,14 +201,14 @@ internal static class PanelRows
         rows.Add(cold.Race is { } its && (its.Name.Length > 0 ? its.Name : its.StringId) is { Length: > 0 } raceName
             ? tr(Race, [Shown(raceName)])
             : tr(RaceUnknown, []));                                                                                          // 2
-        rows.Add(tr(female ? Female : Male, []));                                                                            // 3
+        rows.Add(SexRow(world, female, lasting));                                                                            // 3
         rows.Add(ParentsRow(world, person));                                                                                 // 4
         if (cycle is not null)
         {
             SettingsSnapshot settings = world.Settings;
             double now = world.Clock.Day;
             double? cooldown = cycle.CooldownEnd is double end && now < end ? end - now : null;
-            rows.Add(FertilityRow(tr, cycle, settings, now, cooldown));                                                      // 5
+            rows.Add(FertilityRow(tr, cycle, settings, now, cooldown, world.Aging.ChildBearing(cycle.Lasting) <= 0));                                                      // 5
             string window = Inset(tr(Window, [Setting(settings.WindowDays), Setting(settings.CycleDays)]));
             string sixth = window;
             if (Tonight(world, cycle, now, cooldown) is { } tonight)
@@ -287,6 +303,37 @@ internal static class PanelRows
         return new PanelView(who, [.. rows], []);
     }
 
+    // ---- the age and the end -------------------------------------------------------------------------------------------------------
+
+    /// <summary>The sex, with the age of who ages, and the age and the cause of who died of it, as long as the body is there.</summary>
+    private static string SexRow(CokWorld world, bool female, long? lasting)
+    {
+        Func<string, object?[], string> tr = world.Host.Tr;
+        if (lasting is not long id) return tr(female ? Female : Male, []);
+        if (world.Aging.DeadOf(id) is { } dead) return tr(female ? FemaleDied : MaleDied, [Years(dead), tr(CauseText(dead.Cause), [])]);
+
+        return world.Aging.Of(id) is { } person ? tr(female ? FemaleAged : MaleAged, [Years(person)]) : tr(female ? Female : Male, []);
+    }
+
+    private static string Years(Aged person) => Whole((int)Math.Floor(person.Years));
+
+    internal static string CauseText(NaturalCause cause) => cause switch
+    {
+        NaturalCause.HeartFailure => CauseHeart,
+        NaturalCause.Stroke => CauseStroke,
+        NaturalCause.Pneumonia => CausePneumonia,
+        NaturalCause.Frailty => CauseFrailty,
+        NaturalCause.Fall => CauseFall,
+        NaturalCause.BloodClot => CauseClot,
+        _ => CauseAsleep,
+    };
+
+    /// <summary>The line of a parent that died of age; null for every other. Its own panel goes with its body, so the cause stands on its children's.</summary>
+    private static string? ParentDied(CokWorld world, PersonId? id, string message) =>
+        id is { } parent && world.People.Resolve(parent).Lasting is long lasting && world.Aging.DeadOf(lasting) is { } dead
+            ? world.Host.Tr(message, [Shown(world.NameOf(lasting)), Years(dead), world.Host.Tr(CauseText(dead.Cause), [])])
+            : null;
+
     // ---- the parents ---------------------------------------------------------------------------------------------------------------
 
     private static string ParentsRow(CokWorld world, Person? person)
@@ -318,11 +365,12 @@ internal static class PanelRows
 
     // ---- a tracked woman -----------------------------------------------------------------------------------------------------------
 
-    private static string FertilityRow(Func<string, object?[], string> tr, Cycle cycle, SettingsSnapshot settings, double now, double? cooldown)
+    private static string FertilityRow(Func<string, object?[], string> tr, Cycle cycle, SettingsSnapshot settings, double now, double? cooldown, bool pastAge)
     {
         if (cycle.Pregnancy is not null) return tr(ClosedPregnant, []);
         if (cooldown is double left) return tr(ClosedCooldown, [Tenth(left)]);
         if (cycle.ChildCount >= settings.MaxChildren) return tr(ClosedMaximum, []);
+        if (pastAge) return tr(ClosedAge, []);
 
         // Until the first beat after she was first seen, and as long as a pause lasts.
         if (cycle.Offset is not double offset) return tr(NotSeenYet, []);
@@ -341,7 +389,7 @@ internal static class PanelRows
     private static (string Text, string Shorter)? Tonight(CokWorld world, Cycle cycle, double now, double? cooldown)
     {
         SettingsSnapshot settings = world.Settings;
-        if (!settings.ShowFertility || cycle.Pregnancy is not null || cooldown is not null || cycle.ChildCount >= settings.MaxChildren || cycle.Offset is not double offset)
+        if (!settings.ShowFertility || cycle.Pregnancy is not null || cooldown is not null || cycle.ChildCount >= settings.MaxChildren || world.Aging.ChildBearing(cycle.Lasting) <= 0 || cycle.Offset is not double offset)
             return null;
 
         FertileWindow window = ConceptionMath.Window(now, offset, settings.CycleDays, settings.WindowDays);
@@ -359,7 +407,7 @@ internal static class PanelRows
 
         double elapsed = (session.PausedAt ?? world.Clock.Hour) - session.StartHour;
         double left = settings.WindowDays >= settings.CycleDays ? double.PositiveInfinity : window.DaysLeft * 24;
-        double chance = ConceptionMath.ChanceOver(settings.HourlyChance, session.Rolled, ConceptionMath.NightDraws(elapsed, left, session.Rolled));
+        double chance = ConceptionMath.ChanceOver(settings.HourlyChance, session.Rolled, ConceptionMath.NightDraws(elapsed, left, session.Rolled), world.Aging.ChildBearing(cycle.Lasting));
         string percent = Whole((int)Math.Floor(chance * 100 + 0.5)), father = OrUnknown(world, ParentName(world, session.Father, null));
         return session.PausedAt is null
             ? (tr(TonightChance, [percent, father]), tr(TonightChanceAlone, [percent]))
@@ -487,7 +535,8 @@ internal static class PanelRows
                 // The other parent, as the originals' panel goes by the sex of the one it shows.
                 string? other = female ? ParentName(world, child.Father, child.FatherText) : ParentName(world, child.Mother, child.MotherText);
                 string line = tr(female ? ChildAndFather : ChildAndMother, [Shown(name), OrUnknown(world, other)]);
-                if (mark is not null) line += "  " + tr(mark, []);
+                if (mark is Dead && child.Id.Lasting is long gone && world.Aging.DeadOf(gone) is { } old) line += "  " + tr(DeadOfAge, [Years(old), tr(CauseText(old.Cause), [])]);
+                else if (mark is not null) line += "  " + tr(mark, []);
                 else if (InfantOf(world, child) is { } infant)
                 {
                     bool mother = child.Mother is { } hers && world.People.Resolve(hers) == world.People.Resolve(who);
@@ -508,6 +557,14 @@ internal static class PanelRows
         // Choice: the text for "no line at all" is a line of the list, so that an empty list is that of a suspended world, whose rows 11 to 14
         // are empty.
         if (lines.Count == 0) lines.Add(tr(NoneFound, []));
+
+        // Below the children, the parents that died of age.
+        if (ParentIn(cold) is { } self && world.People.Find(self) is { } person)
+        {
+            if (ParentDied(world, person.Father, FatherDied) is { } father) lines.Add(father);
+            if (ParentDied(world, person.Mother, MotherDied) is { } mother) lines.Add(mother);
+        }
+
         return lines.ToImmutable();
     }
 

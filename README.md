@@ -1,18 +1,18 @@
 # Children of Kenshi for Meitou: the source
 
 The code of the mod Children of Kenshi for [Meitou](https://github.com/VlcekM/MeitouClient): couples in your squad can have children, and children grow up,
-day by day, until they are adults at 18. It is a rewrite of Children of Kenshi and Children of Kenshi: Bloodlines by Meloo (Mel182), made with the author's permission.
+day by day, until they are adults at 18. If you switch it on, they grow old as well. It is a rewrite of Children of Kenshi and Children of Kenshi: Bloodlines by Meloo (Mel182), made with the author's permission.
 
-**This is a beta (1.1.0), for players who want to help test it.** Families, babies and growing up are all in it, but a good part has only been tested without the
-game's picture.
+**This is a beta (1.2.0), for players who want to help test it.** Families, babies, growing up and, if you switch it on, growing old are all in it.
 
 ## To play
 
 1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.49.1 or later. Do not switch the mod on in Kenshi without Meitou: it does not work there.
 2. Make a copy of your save.
-3. Download `MeitouChildrenOfKenshi-1.1.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
+3. Download `MeitouChildrenOfKenshi-1.2.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists. If you have an earlier version there, delete that folder first.
 4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines. Switch Meitou Bloodlines Patch off too, if you have it.
+   Not together with Repopulate The Wasteland: whichever of the two is lower in the mod list does not start. Switch one of them off.
    If you have a save already, do not press Continue the first time: it starts the game with the mods the save was made with. Click Main menu beside it and load your save there.
 5. On Meitou 0.49.1 only: in a new game, save once and load that save before you play on. That version otherwise loses the progress of the Natsuko quest.
 
@@ -21,6 +21,8 @@ game's picture.
 - A family from the couple to the grown child: conceiving, the pregnancy, the birth, feeding and carrying the baby, the day it joins.
 - Children in your squad over some days: height, face, hair, clothes that do not fit. Do they take after their parents?
 - Your squad with children when enemies come: do the small ones run, do the older ones stay and fight, and whom do the enemies go after?
+- How much small children can take in a fight, and whether their feet stay on the ground when they run.
+- Growing old, with "Aging and natural death" switched on in the settings: how your people look over the years, in clothes and armour too, whether training wins back what they lose, and what they die of.
 - A mother who leaves your squad and comes back, and children you have met and meet again later.
 - Children you meet in towns, before and after they join you, and after you save and load.
 - The Natsuko quest to its end, in a new game or after "Import game...": in a save made without this mod or the originals, towns you have already visited get none of its people. After the recruiter accepts he may walk off: go after him with everybody, and he asks for the names. Does he?

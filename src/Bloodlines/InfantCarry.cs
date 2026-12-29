@@ -399,6 +399,10 @@ public sealed partial class InfantCarry(CokWorld world)
         return HasOrder(engine, slot, cold);
     }
 
+    /// <summary>Whether all that <see cref="HasOrder"/> finds are the engine's own acts on the body, a getting up or a stumble, which it keeps in the queue of
+    /// the orders: nobody's orders.</summary>
+    internal static bool OnlyBodyActs(CharacterCold cold) => cold.SecondList.Count == 0 && cold.OrderQueue.Count > 0 && cold.OrderQueue.All(static order => Birth.IsBodyAct(order.Row));
+
     /// <summary>Whether an order of a loaded save is done, by the question the engine's own chooser asks of it (<c>DecisionSystem.LookSecond</c>).</summary>
     private static bool IsDone(World engine, int slot, OrderEntry order) =>
         order.Spent || (!(order.Started && PlayerOrders.Runs(engine, slot, order)) && ListTests.OrderDone(engine, slot, order, running: false));

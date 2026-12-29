@@ -46,6 +46,7 @@ internal static class DataCommands
         ("F12", static db => HeardByAllies(db, "5008314", "5008166") && HeardByAllies(db, "5008313", "5008170")),
         ("F13", static db => AdultRaces.All(race => Lists(db, "17" + Bl, "my subrace", race))),
         ("F15", static db => OwnGoal(db, "6" + Own, Codes.FlightGoal) && OwnGoal(db, "7" + Own, Codes.GuardGoal)),
+        ("F16", static db => OwnGoal(db, "8" + Own, Codes.ReturnGoal)),
     ];
 
     internal static void Add(CommandTable table) =>
@@ -140,7 +141,7 @@ internal static class DataCommands
     private static bool HeardByAllies(GameDatabase db, string package, string dialogue) =>
         Entry(db, package + Cok, "dialogs", dialogue + Cok) == new ReferenceValues(3, 67, 0);
 
-    /// <summary>One of the two goals of the mod's own (F15): the player's faction lists it with the weight 1 (the second number, in
+    /// <summary>One of the three goals of the mod's own (F15 and F16): the player's faction lists it with the weight 1 (the second number, in
     /// hundredths), and its record has our number and stands in class 3.</summary>
     private static bool OwnGoal(GameDatabase db, string id, int number) =>
         Entry(db, "204-gamedata.base", "AI Goals", id) == new ReferenceValues(0, 100, 0)

@@ -42,7 +42,7 @@ internal static class DrawnPlace
             string bones = string.Concat(Bones.Select(bone => setup.Rig.Handle(bone.Bone) is int handle
                 ? $" {bone.Word}={Number(Vector3.Transform(pose.DerivedPosition[handle], placed).Y - ground)}" : ""));
             Vector3 hips = setup.Rig.Handle("Bip01") is int root ? Vector3.Transform(pose.DerivedPosition[root], placed) : hot.Position;
-            return $"place={Number(hot.Position.Y - ground)} lowered={Number(lowering)} in-bed={(bed ? "yes" : "no")} limp={(limp is null ? "-" : Number(limp.Weight))}{bones} pace={Number(cold.Animation?.Rate ?? 0)} own-pace={Number(2 - CharacterShape.MovementScaleOf(look))} hips-at={Number(hips.X)} {Number(hips.Z)}";
+            return $"place={Number(hot.Position.Y - ground)} lowered={Number(lowering)} in-bed={(bed ? "yes" : "no")} limp={(limp is null ? "-" : Number(limp.Weight))}{bones} pace={Number(cold.Animation?.Rate ?? 0)} own-pace={Number(world.SystemOf<CokSystem>()?.Cok.Stride.Expected(who) ?? 0)} hips-at={Number(hips.X)} {Number(hips.Z)}";
         }
         finally
         {

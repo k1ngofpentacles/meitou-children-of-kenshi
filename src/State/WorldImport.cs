@@ -247,6 +247,7 @@ internal static class WorldImport
         Rekey(tables.Genes, Key, static (genes, id) => genes.Lasting = id);
         Rekey(tables.Kept, Key, static (kept, id) => kept.Lasting = id);
         Rekey(tables.Families, Key, static (_, _) => { });
+        Rekey(tables.Aged, Key, static (aged, id) => aged.Lasting = id);
         Rekey(tables.NpcGrown, Key, static (_, _) => { });
         foreach (Child child in tables.Children.Values)
             if (child.RangedOffFor is long carrier) child.RangedOffFor = Key(carrier);

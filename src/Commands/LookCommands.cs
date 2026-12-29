@@ -25,6 +25,56 @@ internal static class LookCommands
             "shows how the mod draws a child: its phase, model age, the age it is drawn at, and what hangs beside its look; with a slider, where that slider's drawn value comes from",
             CommandClass.R, Look));
 
+        table.Add(new CommandSpec("cok-stride", "cok-stride <who>",
+            "shows how size limits a child's speed: its scale, the share of its speed it keeps, its top and walking speed, how fast its legs swing, and how fast it moves now",
+            CommandClass.R, static call =>
+            {
+                CommandTarget who = call.Who(0);
+                call.Line($"stride '{who.Name}' {call.World.Stride.Line(who.Id) ?? "none"}");
+            }));
+
+        table.Add(new CommandSpec("cok-size", "cok-size <who> | cok-size train <who> <stat> <amount> <times>",
+            "shows what a child's size makes of its body: its age and muscle, the ceiling of the stats that make muscle, its blood, and the health of each part",
+            CommandClass.R, static call =>
+            {
+                if (call.Count == 5 && call.Word(0) == "train")
+                {
+                    CommandTarget trained = call.Who(1);
+                    if (call.World.Body.Train(trained.Id, call.Word(2), call.Number(3), (int)Math.Clamp(call.Whole(4), 0, 100000)) is { } reason) call.Fail(reason);
+                    call.Line($"size train '{trained.Name}' {call.Word(2)}");
+                    return;
+                }
+
+                CommandTarget who = call.WhoOfAll(0);
+                foreach (string line in call.World.Body.Lines(who.Id, who.Lasting)) call.Line($"size '{who.Name}' {line}");
+            })
+        {
+            ClassOf = static words => words.Count > 1 ? CommandClass.T : CommandClass.R,
+        });
+
+        table.Add(new CommandSpec("cok-old", "cok-old <who> | cok-old away | cok-old set <who> <age> [<thinned>] [<age of the body>]",
+            "shows how a grown person ages: its age, how far its blood has thinned, and how well it is kept, on how many of its calves it walks, and of each stat that falls the best it was, how far it can be won back and where its price counts from; away: everybody who left and is not in the world",
+            CommandClass.R, static call =>
+            {
+                if (call.Count == 1 && call.Word(0) == "away")
+                {
+                    foreach (string line in call.World.Aging.Away()) call.Line(line);
+                    return;
+                }
+
+                bool set = call.Count > 1 && call.Word(0) == "set";
+                CommandTarget who = call.WhoOfAll(set ? 1 : 0);
+                if (set && call.World.Aging.Set(who.Lasting, call.Number(2), call.Count > 3 ? call.Number(3) : null, call.Count > 4 ? call.Number(4) : null) is { } reason) call.Fail(reason);
+                call.Line($"old '{who.Name}' {call.World.Aging.Line(who.Lasting)}");
+            })
+        {
+            ClassOf = static words => words.Count > 1 ? CommandClass.T : CommandClass.R,
+        });
+
+        table.Add(new CommandSpec("cok-old-look", "cok-old-look <who>",
+            "shows how old a grown person is drawn: the steps of its look, its bearing in degrees and shares of a step, how thick arm, thigh and waist are drawn beside its own sliders, and nose, hair, bulges and the maps of its head",
+            CommandClass.R, OldLookOf));
+
         table.Add(new CommandSpec("cok-look-check", "cok-look-check <who>",
             "computes a child's look again at the age it is drawn at and compares the character's look record, side entry and layers with it",
             CommandClass.R, LookCheck));
@@ -440,6 +490,29 @@ internal static class LookCommands
 
         // After the line: a scenario marks, changes what the character wears, and reads how many shapes that made.
         if (call.WordOr(1) == "mark") call.Host.ShapesMark = BoneFactors.Applied;
+    }
+
+    private static void OldLookOf(CommandCall call)
+    {
+        (CommandTarget who, _, LookBody body) = Target(call);
+        OldSide? drawn = body.Side?.Old;
+        call.Line(drawn is { } side ? $"old-look '{body.Name}' body={side.Body} last={side.Last}/{OldSide.Steps} muscle={side.Muscle} grey={side.Grey}/{OldSide.Steps} wear={body.Side?.Skin?.Wear ?? 0}/{Wear.Steps} face={side.Face}"
+            : $"old-look '{body.Name}' none");
+        call.Line(call.Host.Stoop.Bearings.TryGetValue(who.Id, out Bearing bears)
+            ? FormattableString.Invariant($"old-bears '{body.Name}' back={bears.Back:0.0}/{bears.BackRun:0.0} knee={bears.Knee:0.0} legs={bears.LegsWalk:0.00}/{bears.LegsRun:0.00} arms={bears.ArmsWalk:0.00}/{bears.ArmsRun:0.00} swing={call.World.Stride.Expected(who.Id):0.00}")
+            : $"old-bears '{body.Name}' as ever");
+        if (body.Shown is not { Body.Record: { } record } shown || call.Host.Data is not { } data) return;
+
+        // With the entry, as the engine works a shape out, and by the record alone.
+        CharacterShapeInput now = CharacterShape.InputFor(data, shown);
+        var sliders = CharacterShape.Sliders.Where(record.Floats.ContainsKey).ToDictionary(static s => s, s => record.Floats[s]);
+        CharacterShapeResult with = CharacterShape.Compute(now, static _ => true), own = CharacterShape.Compute(now with { Sliders = sliders }, static _ => true);
+        string Of(string bone) => FormattableString.Invariant($"{with.BoneSize[bone].X:0.000}/{own.BoneSize[bone].X:0.000}");
+        call.Line($"old-drawn '{body.Name}' arm={Of("Bip01 L UpperArm")} thigh={Of("Bip01 L Thigh")} waist={Of("Bip01 Spine1")}");
+
+        string nose = (body.Side?.Old?.Face == OldFace.Shek ? ChildLook.BonePrefix : "") + "long_nose";
+        call.Line(FormattableString.Invariant($"old-head '{body.Name}' nose={shown.PoseWeights.GetValueOrDefault(nose):0.000}/{record.Floats.GetValueOrDefault(nose):0.000} bulges={shown.Bulges.Count} hair={shown.HairColour.X:0.00}/{shown.HairColour.Y:0.00}/{shown.HairColour.Z:0.00} ")
+            + $"paint={Path.GetFileName(shown.Head?.GetPath("texture map")) ?? "-"} relief={Path.GetFileName(shown.Head?.GetPath("normal map")) ?? "-"}");
     }
 
     private static void Worn(CommandCall call)

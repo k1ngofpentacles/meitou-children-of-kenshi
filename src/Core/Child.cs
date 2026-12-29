@@ -59,6 +59,10 @@ public enum ChildFlags
     /// <summary>Stage 3: born to a mother who is not the player's, and not yet out of the player's faction and in the squad it belongs in
     /// (design/conception.md 3.13; V223). Saved (design/state.md 2.1), because a save made in the one tick between the two loses the order by which it leaves.</summary>
     Leaving = 1 << 9,
+
+    /// <summary>It ran from enemies and is to go back to safety, or is on its way (design/childhood.md 4.12 p; answer 530). Saved, so that a child does not
+    /// stand in the wild after a load. An older build keeps the name and does nothing by it.</summary>
+    Returning = 1 << 10,
 }
 
 /// <summary>Why a child that a mark keeps a child became <see cref="Phase.Grown"/> (decision V74). The numbers are saved.</summary>
@@ -291,6 +295,9 @@ public sealed class ChildModelState
 
     /// <summary>Not saved: the face strength the look in <see cref="Drawn"/> was computed with; a changed setting is seen by it.</summary>
     internal double DrawnStrength { get; set; } = double.NaN;
+
+    /// <summary>Not saved: whether the look in <see cref="Drawn"/> counts its muscle against its age, as the setting <c>BodyBySize</c> had it.</summary>
+    internal bool DrawnBySize { get; set; }
 
     /// <summary>Not saved: the load path found that the look has to be built again, and no build has happened since.</summary>
     internal bool NeedsBuild { get; set; }

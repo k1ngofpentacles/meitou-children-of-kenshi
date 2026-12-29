@@ -61,6 +61,7 @@ public static class StateReader
             Parse(known, "quest", tables, notes, c => Quest(c, tables));
             Parse(known, "misc", tables, notes, c => Misc(c, tables));
             Parse(known, "kept", tables, notes, c => Kept(c, tables));
+            Parse(known, "aged", tables, notes, c => AgedOf(c, tables));
 
             var lines = new List<string>();
             if (notes.NotFiniteCount > 0)
@@ -501,6 +502,35 @@ public static class StateReader
             k.TakenDay = r.Double(0, "kept.takenDay");
             k.Tail = r.Rest();
             Add(t.Kept, k.Lasting, k, "kept");
+        }
+    }
+
+    private static void AgedOf(StateCursor c, StateTables t)
+    {
+        t.AgedTo = c.OptDouble("aged.agedTo");
+        int count = c.Count();
+        for (int i = 0; i < count; i++)
+        {
+            StateCursor r = c.Rec();
+            var a = new Aged(r.Int64());
+            a.Years = r.Double(0, "aged.years");
+            a.Body = r.Double(0, "aged.body");
+            a.Heart = r.Double(0, "aged.heart");
+            a.Thinned = r.Double(0, "aged.thinned");
+            a.InForce = r.Bool(false);
+            NMap(r, t, a.Full, "aged.full");
+            NMap(r, t, a.BestAge, "aged.bestAge");
+            NMap(r, t, a.Low, "aged.low");
+
+            // Choice: a cause this build has no word for is told as a death in sleep: the person is dead of age all the same.
+            if (r.Str("") is { Length: > 0 } cause) a.Cause = Enum.TryParse(cause, out NaturalCause known) && Enum.IsDefined(known) ? known : NaturalCause.Asleep;
+            a.Away = r.Bool(false);
+            NMap(r, t, a.Now, "aged.now");
+            a.Pace = r.Double(1, "aged.pace");
+            a.LegLost = r.Bool(false);
+            a.Race = r.Str("");
+            a.Tail = r.Rest();
+            Add(t.Aged, a.Lasting, a, "aged");
         }
     }
 

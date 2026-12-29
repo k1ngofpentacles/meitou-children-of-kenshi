@@ -738,7 +738,7 @@ public sealed class Birth(CokWorld world)
     /// <summary>The engine's own acts on a body, which it keeps in the same queue: a stumble or a getting up. They are nobody's orders, and
     /// copied without the engine's mark, which is internal, they would be orders like others.
     /// Choice: they go without a line; V144 does not name them.</summary>
-    private static bool IsBodyAct(TaskType row) => row is TaskType.GetUp or TaskType.ForceGetUp or TaskType.Aoeu or TaskType.StumbleTaskForced or TaskType.GetOutOfBed;
+    internal static bool IsBodyAct(TaskType row) => row is TaskType.GetUp or TaskType.ForceGetUp or TaskType.Aoeu or TaskType.StumbleTaskForced or TaskType.GetOutOfBed;
 
     /// <summary>
     /// An order to a bed, to a turret, or to pick somebody up (V144, n1).
