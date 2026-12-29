@@ -8,11 +8,12 @@ game's picture.
 
 ## To play
 
-1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.49.1 or later. The mod does nothing in Kenshi without Meitou.
+1. You need Kenshi and [Meitou](https://github.com/VlcekM/MeitouClient) 0.49.1 or later. Do not switch the mod on in Kenshi without Meitou: it does not work there.
 2. Make a copy of your save.
 3. Download `MeitouChildrenOfKenshi-1.1.0-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists. If you have an earlier version there, delete that folder first.
-4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines.
+4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines. Switch Meitou Bloodlines Patch off too, if you have it.
+   If you have a save already, do not press Continue the first time: it starts the game with the mods the save was made with. Click Main menu beside it and load your save there.
 5. On Meitou 0.49.1 only: in a new game, save once and load that save before you play on. That version otherwise loses the progress of the Natsuko quest.
 
 ## What to look at, and how to report it
@@ -22,8 +23,8 @@ game's picture.
 - Your squad with children when enemies come: do the small ones run, do the older ones stay and fight, and whom do the enemies go after?
 - A mother who leaves your squad and comes back, and children you have met and meet again later.
 - Children you meet in towns, before and after they join you, and after you save and load.
-- The Natsuko quest to its end. After the recruiter accepts he may walk off: go after him with everybody, and he asks for the names. Does he?
-- Old Wreckage, the hidden outpost of that quest: are its houses locked, and is there loot in the chests?
+- The Natsuko quest to its end, in a new game or after "Import game...": in a save made without this mod or the originals, towns you have already visited get none of its people. After the recruiter accepts he may walk off: go after him with everybody, and he asks for the names. Does he?
+- Old Wreckage, the hidden outpost of that quest: are its houses locked, and is there loot in the chests? Its people open some of the doors soon; that is no fault.
 - Whether the game stutters in towns with many children.
 
 Not tested: multiplayer. Children's faces may look wrong for players who join.
