@@ -929,6 +929,22 @@ public sealed class CokSystem : IWorldReady, IModSaveData, IStateHashed, INeedRa
 
     private bool _childAsked;
 
+    /// <summary><see cref="ChildrenApi.IsPregnant"/>'s answer for a character of this system's world: no, before the world is ready.</summary>
+    internal bool PregnantAnswer(CharacterId who)
+    {
+        if (who.IsNone || Cok.Growth.Engine?.Body(who) is not { Lasting: long lasting }) return false;
+
+        if (!_pregnantAsked)
+        {
+            _pregnantAsked = true;
+            Cok.Log("api: another mod asked whether a woman is pregnant");
+        }
+
+        return Cok.Women.TryGetValue(lasting, out Cycle? woman) && woman.Pregnancy is not null;
+    }
+
+    private bool _pregnantAsked;
+
     /// <summary>For <c>cok-is-child</c>: the public members found by name and called as a mod without a reference to this one calls them, so
     /// that a renamed member or a changed signature fails a scenario here and not in somebody else's mod.</summary>
     (bool Child, double? AgeYears)? ICommandWorld.AskAsAnotherMod(CharacterId id)

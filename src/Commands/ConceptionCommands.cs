@@ -134,6 +134,7 @@ internal static class ConceptionCommands
         Block.Hurt or Block.HealthUnreadable => 16,
         // Not one of the original's tests.
         Block.PastAge => 17,
+        Block.OtherModChild => 18,
         _ => throw new ArgumentOutOfRangeException(nameof(block), block, null),
     };
 

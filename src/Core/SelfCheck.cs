@@ -29,6 +29,7 @@ public static class SelfCheck
         ("infant", static () => InfantHunger.Check().Concat(InfantCarry.Check())),
         ("kin", Kinship.Check),
         ("npc", NpcChildren.Check),
+        ("rtw", Repopulate.Check),
     ];
 
     /// <summary>The checks that show their tables too (design/faceskin.md 6), by the name of the check and of its golden set.
