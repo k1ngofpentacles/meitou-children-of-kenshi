@@ -169,6 +169,9 @@ internal sealed class Aging(CokWorld world)
         if (body is not { Dead: false, Humanoid: true, InCreation: false, Stats: { Boosted: false } } || body.RaceId.Length == 0 || IsRobot(body.Id)) return false;
         if (body.Lasting is long lasting && world.Children.TryGetValue(lasting, out Child? child)) return child is { Phase: Phase.Grown, GrownBy: GrownBy.None };
 
+        // A child of Repopulate The Wasteland's has a grown race, and grows up by that mod's rules.
+        if (_engine is { } engine && Repopulate.IsChild(engine, body.Id)) return false;
+
         return world.Races.ByChildRace(body.RaceId) is null;
     }
 

@@ -20,7 +20,7 @@ public enum Waiting : byte
 public enum Block
 {
     None, MotherRace, FatherRace, Pair, NotHuman, FatherSex, MotherSex, Faction, MotherLook, FatherLook, Pregnant, Cooldown,
-    MaxChildren, Window, Related, FactionFull, Slave, Chained, Kidnapped, Down, Hurt, HealthUnreadable, PastAge,
+    MaxChildren, Window, Related, FactionFull, Slave, Chained, Kidnapped, Down, Hurt, HealthUnreadable, PastAge, OtherModChild,
 }
 
 /// <summary>The answer of the tests of a pair. <c>Part</c>: 0 head, 1 chest, 2 stomach, -1 none. <c>Man</c>: his lasting id, 0 none.</summary>

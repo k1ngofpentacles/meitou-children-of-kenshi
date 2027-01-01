@@ -74,6 +74,8 @@ public sealed class Eligibility(CokWorld world)
 
         // Choice: where neither is a human it is said of her; the design does not say whose failure that is.
         if (her.Animal is not null || him.Animal is not null) return Refuse(Block.NotHuman, onFather: her.Animal is null);   // 4
+        if (OtherModChild(her)) return Refuse(Block.OtherModChild);                                                       // 4b
+        if (OtherModChild(him)) return Refuse(Block.OtherModChild, onFather: true);
 
         // Without a look record the tests of the sex pass, so that 8 and 8b give the reason.
         bool herLook = HasLook(her), hisLook = HasLook(him);
@@ -84,6 +86,7 @@ public sealed class Eligibility(CokWorld world)
         if (!hisLook) return Refuse(Block.FatherLook, onFather: true);                                                   // 8b
 
         if (OfCycle(cycle, now, ignoreWindow) is not Block.None and var kept) return Refuse(kept);                       // 9 to 12
+        if (OtherModPregnant(her)) return Refuse(Block.Pregnant);                                                         // 9b
         if (RelatedCached(cycle, man)) return Refuse(Block.Related);                                                     // 13
         if (!Room(her)) return Refuse(Block.FactionFull);                                                                // 14
 
@@ -102,12 +105,14 @@ public sealed class Eligibility(CokWorld world)
     {
         if (!HasChildren(cold)) return Block.MotherRace;
         if (cold.Animal is not null) return Block.NotHuman;
+        if (OtherModChild(cold)) return Block.OtherModChild;
 
         bool look = HasLook(cold);
         if (look && !cold.Appearance!.Female) return Block.MotherSex;
         if (!cold.IsPlayer) return Block.Faction;
         if (!look) return Block.MotherLook;
         if (OfCycle(cycle, now, ignoreWindow: false) is not Block.None and var kept) return kept;
+        if (OtherModPregnant(cold)) return Block.Pregnant;
         if (Status(cold) is not Block.None and var status) return status;
         if (Health(cold, out _) is not Block.None and var health) return health;
         return Room(cold) ? Block.None : Block.FactionFull;
@@ -167,6 +172,13 @@ public sealed class Eligibility(CokWorld world)
     /// stomach: the engine sorts the parts so.</summary>
     public static float? Ratio(MedicalState? medical, int i) =>
         medical is not null && i < medical.Parts.Count && medical.Parts[i] is { MaxHp: > 0 } part ? Math.Clamp(part.Flesh / part.MaxHp, 0, 1) : null;
+
+    /// <summary>Test 4b, not one of the original's: Repopulate The Wasteland keeps this character as a child (<see cref="Repopulate"/>). Its
+    /// children have the grown races, so test 1 and 2 do not see them.</summary>
+    private bool OtherModChild(CharacterCold cold) => Repopulate.IsChild(Engine, Engine.LastingIds.Find(cold.LastingId));
+
+    /// <summary>Test 9b, not one of the original's: Repopulate The Wasteland has her pregnant, so she carries no second child of this mod's.</summary>
+    private bool OtherModPregnant(CharacterCold cold) => Repopulate.IsPregnant(Engine, Engine.LastingIds.Find(cold.LastingId));
 
     private bool HasChildren(CharacterCold cold) => cold.Race is { } race && world.Races.ChildrenOf(race.StringId) is not null;
 

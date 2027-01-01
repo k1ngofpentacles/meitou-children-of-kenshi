@@ -12,7 +12,8 @@ day by day, until they are adults at 18. If you switch it on, they grow old as w
 3. Download `MeitouChildrenOfKenshi-1.2.1-beta.zip` from the [Releases](../../releases) page (not "Source code") and unzip it into the `mods` folder of Kenshi, so that
    `mods/MeitouChildrenOfKenshi/meitou.json` exists. If you have an earlier version there, delete that folder first.
 4. Enable it in the launcher, and switch the two original mods off: Children of Kenshi, and Children of Kenshi: Bloodlines. Switch Meitou Bloodlines Patch off too, if you have it.
-   Not together with Repopulate The Wasteland: whichever of the two is lower in the mod list does not start. Switch one of them off.
+   It runs beside Repopulate The Wasteland: each mod keeps its own pregnancies and children, a child of either is never given a child,
+   and a woman pregnant by one does not conceive by the other.
    If you have a save already, do not press Continue the first time: it starts the game with the mods the save was made with. Click Main menu beside it and load your save there.
 5. On Meitou 0.49.1 only: in a new game, save once and load that save before you play on. That version otherwise loses the progress of the Natsuko quest.
 
